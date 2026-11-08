@@ -219,35 +219,22 @@ with path.with_name("output.parquet").open("wb") as f:
     df.write_parquet(f)
 ```
 
-**Option 2: Use polars' native object-store backend** by passing the URI and translating the fsspec storage options to object-store configuration keys:
+**Option 2: Use polars' native object-store backend** by passing the URI and the storage options translated to object-store configuration keys with `StorageOptions.to_object_store()`:
 
 ```python
 import polars as pl
 
+options = path.storage_options.to_object_store()
+# {'aws_access_key_id': 'ACCESS_KEY',
+#  'aws_secret_access_key': 'SECRET_KEY',
+#  'aws_endpoint': 'https://s3.example.com'}
 
-def s3_object_store_options(path: UPath) -> dict:
-    """Translate common s3fs storage options to object-store config keys."""
-    so = path.storage_options
-    keys = {
-        "key": "aws_access_key_id",
-        "secret": "aws_secret_access_key",
-        "token": "aws_session_token",
-        "endpoint_url": "aws_endpoint",
-    }
-    options = {new: so[old] for old, new in keys.items() if old in so}
-    if "region_name" in so.get("client_kwargs", {}):
-        options["aws_region"] = so["client_kwargs"]["region_name"]
-    if so.get("anon"):
-        options["aws_skip_signature"] = "true"
-    return options
-
-
-df = pl.read_parquet(path.as_uri(), storage_options=s3_object_store_options(path))
-lf = pl.scan_parquet(path.as_uri(), storage_options=s3_object_store_options(path))
+df = pl.read_parquet(path.as_uri(), storage_options=options)
+lf = pl.scan_parquet(path.as_uri(), storage_options=options)
 ```
 
 !!! info "Storage Options Mapping"
-    Polars uses [object-store configuration keys](https://docs.rs/object_store/latest/object_store/aws/enum.AmazonS3ConfigKey.html), which differ from fsspec's naming. For S3 the most common ones are:
+    Polars uses [object-store configuration keys](https://docs.rs/object_store/latest/object_store/aws/enum.AmazonS3ConfigKey.html), which differ from fsspec's naming. `StorageOptions.to_object_store()` translates the most common `s3fs`, `gcsfs` and `adlfs` options. It raises a `ValueError` for options it can't translate unambiguously, pass `strict=False` to skip them with a warning instead. It's available since universal_pathlib 0.4.0. On older versions, translate the options manually. For S3 the most common ones are:
 
     | fsspec/s3fs | object-store |
     |-------------|--------------|
@@ -258,7 +245,7 @@ lf = pl.scan_parquet(path.as_uri(), storage_options=s3_object_store_options(path
     | `client_kwargs={"region_name": ...}` | `aws_region` |
     | `anon=True` | `aws_skip_signature="true"` |
 
-    For Google Cloud Storage and Azure, see object-store's [GoogleConfigKey](https://docs.rs/object_store/latest/object_store/gcp/enum.GoogleConfigKey.html) and [AzureConfigKey](https://docs.rs/object_store/latest/object_store/azure/enum.AzureConfigKey.html). A helper method to convert storage options to the object-store format is planned (see [#459](https://github.com/fsspec/universal_pathlib/issues/459)).
+    For Google Cloud Storage and Azure, see object-store's [GoogleConfigKey](https://docs.rs/object_store/latest/object_store/gcp/enum.GoogleConfigKey.html) and [AzureConfigKey](https://docs.rs/object_store/latest/object_store/azure/enum.AzureConfigKey.html).
 
 See also: [pola-rs/polars#24921](https://github.com/pola-rs/polars/issues/24921)
 
