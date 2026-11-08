@@ -190,7 +190,7 @@ strings follow different rules:
 | string form | `as_uri()` returns an [RFC 8089](https://www.rfc-editor.org/rfc/rfc8089) file URI, identical to `pathlib.Path.as_uri()` | `str()` / `as_uri()` return an fsspec urlpath: `file://` followed by the literal path |
 | special characters | percent-encoded (`a b` → `a%20b`) | kept as is |
 | UNC paths (Windows) | `file://server/share/file` | `file:////server/share/file` |
-| convert back | `type(p).from_uri(uri)` | `UPath(urlpath)` |
+| convert back | `UPath.from_uri(uri)` | `UPath(urlpath)` |
 
 `UPath("file://...")` always parses an fsspec urlpath and returns a `FilePath`. fsspec does
 not interpret the authority part of a `file://` URI, so `UPath("file://server/share/file")`
@@ -200,7 +200,7 @@ To switch a local path between the two implementations, pass the path object dir
 ```python
 p = UPath("/tmp/a b.txt")                 # PosixUPath
 f = UPath(p, protocol="file")             # FilePath('/tmp/a b.txt')
-assert type(p).from_uri(p.as_uri()) == p  # file URI round-trip
+assert UPath.from_uri(p.as_uri()) == p    # file URI round-trip
 assert UPath(str(f)) == f                 # fsspec urlpath round-trip
 ```
 

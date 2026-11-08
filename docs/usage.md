@@ -51,7 +51,7 @@ str(local_upath)
     `UPath("file://...")`, treats everything after `file://` literally as a path.
     So `UPath(local_path.as_uri())` points to a different file if the path contains
     characters like spaces, `#` or `%`, or if it's a UNC path. Use
-    `type(local_path).from_uri(uri)` to convert a file URI back to a local path.
+    `UPath.from_uri(uri)` to convert a file URI back to a local path.
 
 ### How do I move a file into an existing directory?
 

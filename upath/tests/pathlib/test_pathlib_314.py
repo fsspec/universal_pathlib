@@ -3318,8 +3318,6 @@ class PathTest(PurePathTest, unittest.TestCase):
     @needs_posix
     def test_from_uri_posix(self):
         P = self.cls
-        if P is UPath:
-            pytest.xfail("UPath.from_uri() returns a FilePath for file: URIs")
         self.assertEqual(P.from_uri('file:/foo/bar'), P('/foo/bar'))
         self.assertRaises(ValueError, P.from_uri, 'file://foo/bar')
         self.assertEqual(P.from_uri('file:///foo/bar'), P('/foo/bar'))
@@ -3328,6 +3326,8 @@ class PathTest(PurePathTest, unittest.TestCase):
         if not is_wasi:
             self.assertEqual(P.from_uri(f'file://{socket.gethostname()}/foo/bar'),
                              P('/foo/bar'))
+        if P is UPath:
+            pytest.xfail("UPath.from_uri() also accepts fsspec urlpaths and paths without a scheme")
         self.assertRaises(ValueError, P.from_uri, 'foo/bar')
         self.assertRaises(ValueError, P.from_uri, '/foo/bar')
         self.assertRaises(ValueError, P.from_uri, '//foo/bar')
@@ -3337,8 +3337,6 @@ class PathTest(PurePathTest, unittest.TestCase):
     @needs_posix
     def test_from_uri_pathname2url_posix(self):
         P = self.cls
-        if P is UPath:
-            pytest.xfail("UPath.from_uri() returns a FilePath for file: URIs")
         self.assertEqual(P.from_uri(pathname2url('/foo/bar', add_scheme=True)), P('/foo/bar'))
         self.assertEqual(P.from_uri(pathname2url('//foo/bar', add_scheme=True)), P('//foo/bar'))
 
@@ -3441,8 +3439,6 @@ class PathTest(PurePathTest, unittest.TestCase):
     @needs_windows
     def test_from_uri_windows(self):
         P = self.cls
-        if P is UPath:
-            pytest.xfail("UPath.from_uri() returns a FilePath for file: URIs")
         # DOS drive paths
         self.assertEqual(P.from_uri('file:c:/path/to/file'), P('c:/path/to/file'))
         self.assertEqual(P.from_uri('file:c|/path/to/file'), P('c:/path/to/file'))
@@ -3456,6 +3452,8 @@ class PathTest(PurePathTest, unittest.TestCase):
         self.assertEqual(P.from_uri('file://localhost/c:/path/to/file'), P('c:/path/to/file'))
         self.assertEqual(P.from_uri('file://localhost/c|/path/to/file'), P('c:/path/to/file'))
         # Invalid paths
+        if P is UPath:
+            pytest.xfail("UPath.from_uri() also accepts fsspec urlpaths and paths without a scheme")
         self.assertRaises(ValueError, P.from_uri, 'foo/bar')
         self.assertRaises(ValueError, P.from_uri, 'c:/foo/bar')
         self.assertRaises(ValueError, P.from_uri, '//foo/bar')
@@ -3465,8 +3463,6 @@ class PathTest(PurePathTest, unittest.TestCase):
     @needs_windows
     def test_from_uri_pathname2url_windows(self):
         P = self.cls
-        if P is UPath:
-            pytest.xfail("UPath.from_uri() returns a FilePath for file: URIs")
         self.assertEqual(P.from_uri('file:' + pathname2url(r'c:\path\to\file')), P('c:/path/to/file'))
         self.assertEqual(P.from_uri('file:' + pathname2url(r'\\server\path\to\file')), P('//server/path/to/file'))
 
