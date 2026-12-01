@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- upath: `iterdir()` and `rmdir()` raise `FileNotFoundError` for a path that does not exist, as `pathlib` does, instead of `NotADirectoryError`
+
 ## [0.3.11] - 2026-11-24
 
 ### Added
