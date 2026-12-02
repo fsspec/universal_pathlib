@@ -106,8 +106,9 @@ class HTTPPath(UPath):
         parts = list(self.parts)
         if parts[-1:] == ["."]:
             parts[-1:] = [""]
-        if parts[-2:] == ["", ".."]:
-            parts[-2:] = [""]
+        if parts[-1:] == [".."]:
+            # a final ".." names a directory: "/a/b/.." -> "/a/"
+            parts.append("")
         pth = self.with_segments(*parts)
         resolved_path = super(HTTPPath, pth).resolve(strict=strict)
 

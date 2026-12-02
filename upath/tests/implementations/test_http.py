@@ -184,6 +184,8 @@ NORMALIZATIONS = (
         ("http://example.com/a/..//.", "http://example.com//"),
         ("http://example.com/a/..//..", "http://example.com/"),
         ("http://example.com/a/../b", "http://example.com/b"),
+        ("http://example.com/a/b/..", "http://example.com/a/"),
+        ("http://example.com/a/b/../c/..", "http://example.com/a/"),
         ("http://example.com/a/..//b", "http://example.com//b"),
         ("http://example.com/a//..", "http://example.com/a/"),
         ("http://example.com/a//../", "http://example.com/a/"),
