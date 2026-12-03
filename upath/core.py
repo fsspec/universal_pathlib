@@ -2001,8 +2001,13 @@ class UPath(_UPathMixin, WritablePath, ReadablePath):
         if ".." not in _parts and "." not in _parts:
             return self
 
+        # some flavours (github, webdav) don't put an anchor in .parts
+        if _parts[0].endswith(self.parser.sep):
+            anchor, resolvable_parts = _parts[0], _parts[1:]
+        else:
+            anchor, resolvable_parts = self.anchor, _parts
+
         resolved: list[str] = []
-        resolvable_parts = _parts[1:]
         for part in resolvable_parts:
             if part == "..":
                 if resolved:
@@ -2010,7 +2015,7 @@ class UPath(_UPathMixin, WritablePath, ReadablePath):
             elif part != ".":
                 resolved.append(part)
 
-        return self.with_segments(*_parts[:1], *resolved)
+        return self.with_segments(anchor, *resolved)
 
     def touch(self, mode: int = 0o666, exist_ok: bool = True) -> None:
         """Create this file with the given access mode, if it doesn't exist."""
