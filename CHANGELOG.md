@@ -9,10 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - ci: type check `upath` with mypy for all supported Python versions, so that the code paths for Python 3.14 and 3.15 are checked too
+- ci: test on the free-threaded build of Python 3.15, without gcsfs and hf-xet, which lack free-threaded wheels
 
 ### Changed
 - upath: **BREAKING** drop support for Python 3.9 and 3.10, which reached their end of life, and require Python>=3.11 (#544)
 - upath: remove backports for Python<3.11, `typing_extensions` is no longer needed for resolving type hints at runtime
+
+### Fixed
+- upath.registry: return the same fallback class for fsspec protocols without a UPath implementation when it's first looked up from multiple threads at once, so that their paths can be pickled and compared
 
 ## [0.3.11] - 2026-11-24
 

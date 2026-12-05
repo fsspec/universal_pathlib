@@ -346,5 +346,6 @@ def get_upath_class(
                 (upath.UPath,),
                 {"__module__": "upath.implementations._experimental"},
             )
-            setattr(upath_experimental, cls_name, cls)
-            return cls
+            # lru_cache doesn't serialize concurrent first calls, so all of them
+            # must return the one class that pickle resolves from the module
+            return vars(upath_experimental).setdefault(cls_name, cls)
