@@ -6,9 +6,7 @@ from collections.abc import Callable
 from os import PathLike
 from typing import TYPE_CHECKING
 from typing import Any
-from typing import Optional
 from typing import Protocol
-from typing import Union
 from typing import runtime_checkable
 
 from upath.types._abc import JoinablePath
@@ -41,10 +39,10 @@ class VFSPathLike(Protocol):
     def __vfspath__(self) -> str: ...
 
 
-SupportsPathLike: TypeAlias = Union[VFSPathLike, PathLike[str]]
-JoinablePathLike: TypeAlias = Union[JoinablePath, SupportsPathLike, str]
-ReadablePathLike: TypeAlias = Union[ReadablePath, SupportsPathLike, str]
-WritablePathLike: TypeAlias = Union[WritablePath, SupportsPathLike, str]
+SupportsPathLike: TypeAlias = VFSPathLike | PathLike[str]
+JoinablePathLike: TypeAlias = JoinablePath | SupportsPathLike | str
+ReadablePathLike: TypeAlias = ReadablePath | SupportsPathLike | str
+WritablePathLike: TypeAlias = WritablePath | SupportsPathLike | str
 
 
 class _DefaultValue(enum.Enum):
@@ -126,5 +124,5 @@ class UPathParser(PathParser, Protocol):
 
 
 OnNameCollisionFunc: TypeAlias = Callable[
-    [ReadablePath, WritablePath], tuple[Optional[WritablePath], Optional[WritablePath]]
+    [ReadablePath, WritablePath], tuple[WritablePath | None, WritablePath | None]
 ]

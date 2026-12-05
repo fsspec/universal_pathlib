@@ -2,14 +2,14 @@
 
 from abc import ABC
 from abc import abstractmethod
+from collections.abc import Callable
+from collections.abc import Iterator
+from collections.abc import Sequence
 from typing import Any
 from typing import BinaryIO
-from typing import Callable
-from typing import Iterator
 from typing import Literal
 from typing import Protocol
 from typing import Self
-from typing import Sequence
 from typing import TextIO
 from typing import TypeVar
 from typing import runtime_checkable
