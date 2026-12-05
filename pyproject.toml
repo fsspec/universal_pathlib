@@ -112,6 +112,7 @@ force-exclude = '''
 (
   ^/upath/tests/pathlib/_test_support\.py
   |^/upath/tests/pathlib/test_pathlib_.*\.py
+  |^/upath/tests/pathlib/_test_pathlib_.*\.py
 )
 '''
 
