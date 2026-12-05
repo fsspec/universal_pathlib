@@ -11,10 +11,7 @@ like `__get_pydantic_core_schema__`, keep their annotations unresolvable
 to avoid importing those libraries at runtime.
 """
 
-import ast
-import builtins
 import inspect
-import re
 import subprocess
 import sys
 import typing
@@ -30,13 +27,6 @@ from upath.implementations.local import WindowsUPath
 from upath.registry import available_implementations
 from upath.registry import get_upath_class
 from upath.types import storage_options
-
-try:
-    import typing_extensions  # noqa: F401
-except ImportError:
-    HAS_TYPING_EXTENSIONS = False
-else:
-    HAS_TYPING_EXTENSIONS = True
 
 
 def _upath_classes():
@@ -73,53 +63,6 @@ def _public_members(cls):
         yield name, func
 
 
-def _annotation_namespaces(obj):
-    """yield (globalns, annotations) like typing.get_type_hints does"""
-    if isinstance(obj, type):
-        for base in reversed(obj.__mro__):
-            module = sys.modules.get(base.__module__)
-            annotations = base.__dict__.get("__annotations__", {})
-            yield getattr(module, "__dict__", {}), annotations
-    else:
-        yield obj.__globals__, obj.__annotations__
-
-
-def _assert_annotation_names_defined(obj):
-    for globalns, annotations in _annotation_namespaces(obj):
-        for annotation in annotations.values():
-            if isinstance(annotation, typing.ForwardRef):
-                annotation = annotation.__forward_arg__
-            if not isinstance(annotation, str):
-                continue
-            for node in ast.walk(ast.parse(annotation, mode="eval")):
-                if isinstance(node, ast.Name) and not (
-                    node.id in globalns or hasattr(builtins, node.id)
-                ):
-                    raise NameError(f"name {node.id!r} is not defined")
-
-
-def _get_type_hints(obj):
-    try:
-        try:
-            return typing.get_type_hints(obj)
-        except TypeError as err:
-            # PEP 604 unions (X | Y) can only be evaluated at runtime on
-            # Python 3.10+, so on older versions check that all names resolve
-            if sys.version_info >= (3, 10) or "for |" not in str(err):
-                raise
-            _assert_annotation_names_defined(obj)
-    except NameError as err:
-        match = re.search(r"name '(\w+)' is not defined", str(err))
-        if (
-            sys.version_info < (3, 11)
-            and not HAS_TYPING_EXTENSIONS
-            and match
-            and match.group(1) in {"Self", "Unpack"}
-        ):
-            pytest.skip("Self and Unpack require typing_extensions on Python < 3.11")
-        raise
-
-
 _CASES = [
     pytest.param(func, id=f"{cls.__qualname__}.{name}")
     for cls in _upath_classes()
@@ -142,17 +85,17 @@ def test_public_members_are_collected():
 
 @pytest.mark.parametrize("func", _CASES)
 def test_get_type_hints_public_members(func):
-    _get_type_hints(func)
+    typing.get_type_hints(func)
 
 
 @pytest.mark.parametrize("cls", _upath_classes(), ids=lambda c: c.__qualname__)
 def test_get_type_hints_class(cls):
-    _get_type_hints(cls)
+    typing.get_type_hints(cls)
 
 
 @pytest.mark.parametrize("name", storage_options.__all__)
 def test_get_type_hints_storage_options(name):
-    _get_type_hints(getattr(storage_options, name))
+    typing.get_type_hints(getattr(storage_options, name))
 
 
 def test_import_without_typing_extensions():

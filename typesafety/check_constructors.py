@@ -9,8 +9,7 @@ from __future__ import annotations
 
 import sys
 from typing import Any
-
-from typing_extensions import assert_type
+from typing import assert_type
 
 from upath import UPath
 from upath.extensions import ProxyUPath

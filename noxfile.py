@@ -17,7 +17,7 @@ nox.options.sessions = "lint", "tests", "type-checking", "type-safety"
 locations = ("upath",)
 running_in_ci = os.environ.get("CI", "") != ""
 
-SUPPORTED_PYTHONS = ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14", "3.15"]
+SUPPORTED_PYTHONS = ["3.11", "3.12", "3.13", "3.14", "3.15"]
 BASE_PYTHON = SUPPORTED_PYTHONS[-3]
 MIN_PYTHON = SUPPORTED_PYTHONS[0]
 
@@ -26,15 +26,13 @@ MIN_PYTHON = SUPPORTED_PYTHONS[0]
 def FSSPEC_MIN_VERSION() -> str:
     """Get the minimum fsspec version boundary from pyproject.toml."""
     try:
-        from packaging.requirements import Requirement
+        from tomllib import load as toml_load
 
-        if sys.version_info >= (3, 11):
-            from tomllib import load as toml_load
-        else:
-            from tomli import load as toml_load
+        from packaging.requirements import Requirement
     except ImportError:
         raise RuntimeError(
-            "We rely on nox>=2024.04.15 depending on `packaging` and `tomli/tomllib`."
+            "We rely on nox>=2024.04.15 depending on `packaging` and on"
+            " `tomllib` from the standard library of Python>=3.11."
             " Please report if you see this error."
         )
 

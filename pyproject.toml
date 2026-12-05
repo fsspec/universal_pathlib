@@ -14,15 +14,13 @@ maintainers = [
     {name = "Andreas Poehlmann", email = "andreas@poehlmann.io"},
     {name = "Norman Rzepka"},
 ]
-requires-python = ">=3.9"
+requires-python = ">=3.11"
 dependencies = [
     "fsspec >=2024.5.0",
     "pathlib-abc >=0.5.1,<0.6.0",
 ]
 classifiers = [
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.9",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
@@ -66,7 +64,6 @@ dev = [
     # "hadoop-test-cluster",
     # "pyarrow",
     "pyftpdlib",
-    "typing_extensions; python_version<'3.11'",
 ]
 dev-third-party = [
     "pydantic",

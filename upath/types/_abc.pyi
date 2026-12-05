@@ -1,6 +1,5 @@
 """pathlib_abc exports for compatibility with pathlib."""
 
-import sys
 from abc import ABC
 from abc import abstractmethod
 from typing import Any
@@ -9,15 +8,11 @@ from typing import Callable
 from typing import Iterator
 from typing import Literal
 from typing import Protocol
+from typing import Self
 from typing import Sequence
 from typing import TextIO
 from typing import TypeVar
 from typing import runtime_checkable
-
-if sys.version_info > (3, 11):
-    from typing import Self
-else:
-    from typing_extensions import Self
 
 class JoinablePath(ABC):
     __slots__ = ()

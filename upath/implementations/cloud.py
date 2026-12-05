@@ -1,11 +1,12 @@
 from __future__ import annotations
 
-import sys
 from collections.abc import Iterator
 from collections.abc import Sequence
 from typing import Any
 from typing import Literal
+from typing import Self
 from typing import TypeVar
+from typing import Unpack
 from typing import overload
 
 from upath import UnsupportedOperation
@@ -20,16 +21,6 @@ from upath.types.storage_options import AzureStorageOptions
 from upath.types.storage_options import GCSStorageOptions
 from upath.types.storage_options import HfStorageOptions
 from upath.types.storage_options import S3StorageOptions
-
-if sys.version_info >= (3, 11):
-    from typing import Self
-    from typing import Unpack
-else:
-    try:
-        from typing_extensions import Self
-        from typing_extensions import Unpack
-    except ImportError:  # only needed for resolving annotations at runtime
-        pass
 
 _WT = TypeVar("_WT", bound="WritablePath")
 
