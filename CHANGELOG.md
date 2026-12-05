@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- ci: type check `upath` with mypy for all supported Python versions, so that the code paths for Python 3.14 and 3.15 are checked too
+
 ### Changed
 - upath: **BREAKING** drop support for Python 3.9 and 3.10, which reached their end of life, and require Python>=3.11 (#544)
 - upath: remove backports for Python<3.11, `typing_extensions` is no longer needed for resolving type hints at runtime

@@ -176,9 +176,11 @@ def develop(session: nox.Session) -> None:
 
 @nox.session(name="type-checking", python=BASE_PYTHON)
 def type_checking(session):
-    """Run mypy checks."""
+    """Run mypy checks for all supported python versions."""
     session.install("-e", ".[typechecking]")
-    session.run("python", "-m", "mypy")
+    # mypy only checks the sys.version_info branches of the target version
+    for python_version in SUPPORTED_PYTHONS:
+        session.run("python", "-m", "mypy", "--python-version", python_version)
 
 
 @nox.session(name="type-safety", python=SUPPORTED_PYTHONS)
