@@ -7,11 +7,11 @@ BASE_URL = "https://raw.githubusercontent.com/python/cpython/{}/{}"
 # current origin of pathlib tests:
 TEST_FILES = {
     "test_pathlib_311.py": (
-        "846a23d0b8f08e62a90682c51ce01301eb923f2e",
+        "26badd80b6dc7786cd8fb63c3608a31f04754219",  # v3.11.18
         "Lib/test/test_pathlib.py",
     ),
     "test_pathlib_312.py": (
-        "97a6a418167f1c8bbb014fab813e440b88cf2221",  # 3.12.0b4
+        "2c2462afc5d978d31f3d073001fc202d269917ff",  # v3.12.16
         "Lib/test/test_pathlib.py",
     ),
     "test_pathlib_313.py": (
