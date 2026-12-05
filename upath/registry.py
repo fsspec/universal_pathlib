@@ -150,10 +150,9 @@ class _Registry(MutableMapping[str, "type[upath.UPath]"]):
             raise ValueError(
                 f"expected UPath subclass or FQN-string, got: {type(value).__name__!r}"
             )
-        if not item or item in self._m:
-            get_upath_class.cache_clear()  # type: ignore[attr-defined]
-            _get_implementation_protocols.cache_clear()  # type: ignore[attr-defined]
         self._m[item] = value
+        get_upath_class.cache_clear()  # type: ignore[attr-defined]
+        _get_implementation_protocols.cache_clear()  # type: ignore[attr-defined]
 
     def __delitem__(self, __v: str) -> None:
         raise NotImplementedError("removal is unsupported")

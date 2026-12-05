@@ -120,6 +120,17 @@ def test_register_implementation():
     assert get_upath_class("myproto") is MyProtoPath
 
 
+def test_register_implementation_after_failed_lookup():
+    class LateProtoPath(UPath):
+        pass
+
+    assert get_upath_class("lateproto", fallback=False) is None
+
+    register_implementation("lateproto", LateProtoPath)
+
+    assert get_upath_class("lateproto", fallback=False) is LateProtoPath
+
+
 def test_register_implementation_wrong_input():
     with pytest.raises(TypeError):
         register_implementation(None, UPath)  # type: ignore
