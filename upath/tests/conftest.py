@@ -755,6 +755,7 @@ def ftp_server(ftp_server_process):
 
 @pytest.fixture(scope="module")
 def xrootd_server():
+    pytest.importorskip("fsspec_xrootd")
     if shutil.which("docker") is None:
         pytest.skip("docker not installed")
 
