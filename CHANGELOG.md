@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - upath: **BREAKING** require `fsspec>=2025.12.0`, released one year ago, and the first fsspec version that requires Python>=3.10. s3fs and gcsfs pin their fsspec version, so they're required in version 2025.12.0 or newer too
 - upath: remove the workarounds for fsspec<2025.12.0 and gcsfs<2025.5.0
 - upath.implementations.data: **BREAKING** align `DataPath` with fsspec>=2026.6.0: `.path`, `.parts` and `.name` don't include `data:` anymore
+- upath: format the urlpath of `str()` with the filesystem's `unstrip_protocol()`, which is now included in the generated flavours, so that the filesystem is neither imported nor instantiated: its storage options are passed as attributes instead. Paths of filesystems that encode storage options in the url, like xrootd's `hostid`, now keep them in `str()`
 
 ### Fixed
 - upath.implementations.data: don't strip trailing slashes from `data:` urls, and parse them the same whether or not fsspec's `DataFileSystem` was imported first
