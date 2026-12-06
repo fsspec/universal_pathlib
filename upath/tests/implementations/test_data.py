@@ -1,9 +1,12 @@
 import stat
 
 import pytest
+from fsspec.implementations.data import DataFileSystem
+from fsspec.registry import _registry
 
 from upath import UnsupportedOperation
 from upath import UPath
+from upath._flavour import WrappedFileSystemFlavour
 from upath.implementations.data import DataPath
 
 from ..cases import JoinablePathTests
@@ -275,3 +278,34 @@ class TestUPathDataPath(
     def test_copy_into__dir_to_str_tempdir(self):
         # There are no directories in DataPath
         assert not self.path.is_dir()
+
+
+@pytest.fixture(params=["upath-flavour", "fsspec-class"])
+def data_parser(request, monkeypatch):
+    # the parser depends on whether fsspec's DataFileSystem was imported first
+    if request.param == "fsspec-class":
+        monkeypatch.setitem(_registry, "data", DataFileSystem)
+    else:
+        monkeypatch.delitem(_registry, "data", raising=False)
+    WrappedFileSystemFlavour.from_protocol.cache_clear()
+    yield
+    WrappedFileSystemFlavour.from_protocol.cache_clear()
+
+
+@pytest.mark.parametrize(
+    "url,path,data",
+    [
+        ("data:text/plain,hello", "text/plain,hello", b"hello"),
+        ("data://text/plain,hello", "text/plain,hello", b"hello"),
+        ("data:;base64,////", ";base64,////", b"\xff\xff\xff"),
+    ],
+)
+def test_path_like_fsspec(data_parser, url, path, data):
+    # like DataFileSystem._strip_protocol() in fsspec>=2026.6.0
+    p = UPath(url)
+    assert p.path == path
+    assert p.parts == (path,)
+    assert str(p) == f"data:{path}"
+    assert UPath(str(p)) == p
+    assert p.read_bytes() == data
+    assert p.stat().st_size == len(data)
