@@ -1,6 +1,6 @@
 default_language_version:
   python: python3
-exclude: ^upath/tests/pathlib/test_pathlib.*\.py|^upath/tests/pathlib/_test_support\.py|^upath/_flavour_sources\.py
+exclude: ^upath/tests/pathlib/_?test_pathlib.*\.py|^upath/tests/pathlib/_test_support\.py|^upath/_flavour_sources\.py
 repos:
   - repo: https://github.com/psf/black
     rev: 25.1.0
@@ -35,7 +35,7 @@ repos:
     rev: v3.19.1
     hooks:
       - id: pyupgrade
-        args: [--py39-plus]
+        args: [--py311-plus]
   - repo: https://github.com/PyCQA/isort
     rev: 5.13.2
     hooks:
@@ -48,7 +48,6 @@ repos:
           - flake8-bugbear==24.1.17
           - flake8-comprehensions==3.14.0
           - flake8-debugger==4.1.2
-          - flake8-string-format==0.3.0
   - repo: https://github.com/pycqa/bandit
     rev: 1.8.3
     hooks:

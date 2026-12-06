@@ -5,6 +5,7 @@ import pickle
 import re
 import tempfile
 import warnings
+from contextlib import chdir
 from pathlib import Path
 
 import pytest
@@ -35,6 +36,10 @@ def test_protocol_storage_options_fs_preserved(protocol, storage_options, path, 
 
     assert rel.protocol == protocol
     assert dict(**rel.storage_options) == storage_options
+    try:
+        rel.fs
+    except ImportError:
+        pytest.skip(reason=f"{protocol} not available")
     assert isinstance(rel.fs, type(p.fs))
 
 
@@ -165,19 +170,13 @@ def test_filesystem_operations_work_with_cwd():
         assert str(rel_path) == "testfile.txt"
 
         # Change to the test directory and try filesystem operations
-        old_cwd = os.getcwd()
-        try:
-            os.chdir(test_dir)
-
+        with chdir(test_dir):
             # These should work now since we're in the right directory
             full_path = rel_path.path
             assert "testfile.txt" in full_path
 
             # Test that the file exists
             assert rel_path.exists()
-
-        finally:
-            os.chdir(old_cwd)
 
 
 def test_pickling_relative_paths():

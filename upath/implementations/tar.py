@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import stat
-import sys
 import warnings
+from collections.abc import Iterator
 from typing import TYPE_CHECKING
+from typing import Self
 
 from upath._stat import UPathStatResult
 from upath.core import UnsupportedOperation
@@ -12,15 +13,8 @@ from upath.types import JoinablePathLike
 from upath.types import StatResultType
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
     from typing import Literal
-
-    if sys.version_info >= (3, 11):
-        from typing import Self
-        from typing import Unpack
-    else:
-        from typing_extensions import Self
-        from typing_extensions import Unpack
+    from typing import Unpack
 
     from upath._chain import FSSpecChainParser
     from upath.types.storage_options import TarStorageOptions
@@ -37,7 +31,7 @@ class TarPath(UPath):
         def __init__(
             self,
             *args: JoinablePathLike,
-            protocol: Literal["zip"] | None = ...,
+            protocol: Literal["tar"] | None = ...,
             chain_parser: FSSpecChainParser = ...,
             **storage_options: Unpack[TarStorageOptions],
         ) -> None: ...
@@ -50,6 +44,8 @@ class TarPath(UPath):
         mode: int = 0o777,
         parents: bool = False,
         exist_ok: bool = False,
+        *,
+        parent_mode: int | None = None,
     ) -> None:
         raise UnsupportedOperation
 

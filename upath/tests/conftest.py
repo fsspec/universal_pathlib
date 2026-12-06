@@ -6,6 +6,7 @@ import sys
 import threading
 import time
 import uuid
+from contextlib import chdir
 from pathlib import Path
 
 import fsspec
@@ -54,12 +55,8 @@ def windows_working_directory_drive_sync(monkeypatch, tmp_path, tmp_path_factory
     drive_cwd = os.path.splitdrive(cwd_old)[0]
     drive_tmp = os.path.splitdrive(tmp_path)[0]
     if drive_tmp != drive_cwd:
-        cwd_new = tmp_path_factory.mktemp("cwd_on_tmp_drive")
-        os.chdir(cwd_new)
-        try:
+        with chdir(tmp_path_factory.mktemp("cwd_on_tmp_drive")):
             yield
-        finally:
-            os.chdir(cwd_old)
     else:
         yield
 
@@ -226,8 +223,15 @@ def stop_docker(container):
         subprocess.call(["docker", "rm", "-f", "-v", cid])
 
 
+# recent gcsfs defaults to an experimental filesystem that queries the bucket
+# layout via gRPC before most operations. fake-gcs-server only speaks HTTP, so
+# every lookup stalls until its retries time out. Must be set before importing gcsfs.
+os.environ.setdefault("GCSFS_EXPERIMENTAL_ZB_HNS_SUPPORT", "false")
+
+
 @pytest.fixture(scope="session")
 def docker_gcs():
+    pytest.importorskip("gcsfs")
     if "STORAGE_EMULATOR_HOST" in os.environ:
         # assume using real API or otherwise have a server already set up
         yield os.environ["STORAGE_EMULATOR_HOST"]
@@ -238,9 +242,19 @@ def docker_gcs():
         pytest.skip("docker not installed")
 
     container = "gcsfs_test"
-    cmd = (
-        "docker run -d -p 4443:4443 --name gcsfs_test fsouza/fake-gcs-server:latest -scheme "  # noqa: E501
-        "http -public-host http://localhost:4443 -external-url http://localhost:4443"  # noqa: E501
+    cmd = " ".join(
+        [
+            "docker",
+            "run",
+            "-d",
+            "-p 4443:4443",
+            "--name gcsfs_test",
+            "fsouza/fake-gcs-server:latest",
+            "-scheme http",
+            "-public-host http://localhost:4443",
+            "-external-url http://localhost:4443",
+            "-backend memory",
+        ]
     )
     stop_docker(container)
     subprocess.check_output(shlex.split(cmd))
@@ -354,6 +368,8 @@ def webdav_fixture(local_testdir, webdav_server):
     # switch to new test directory
     fs_provider = app.provider_map["/"]
     fs_provider.root_folder_path = os.path.abspath(local_testdir)
+    # wsgidav>=4.4.0 checks access against the resolved root path
+    fs_provider.root_folder_path_real = os.path.realpath(local_testdir)
     try:
         yield webdav_url
     finally:
@@ -385,8 +401,8 @@ def docker_azurite(azurite_credentials):
     image = "mcr.microsoft.com/azure-storage/azurite"
     container_name = "azure_test"
     cmd = (
-        f"docker run --rm -d -p {AZURITE_PORT}:10000 --name {container_name} {image}"  # noqa: E501
-        " azurite-blob --loose --blobHost 0.0.0.0"  # noqa: E501
+        f"docker run --rm -d -p {AZURITE_PORT}:10000 --name {container_name} {image}:latest"  # noqa: E501
+        " azurite-blob --loose --blobHost 0.0.0.0 --skipApiVersionCheck"  # noqa: E501
     )
     url = f"http://localhost:{AZURITE_PORT}"
 
@@ -562,7 +578,10 @@ def ssh_fixture(ssh_container, local_testdir, monkeypatch):
     else:
         raise RuntimeError("issue with openssh-container startup")
 
-    fs.put(local_testdir, "/app/testdir", recursive=True)
+    with monkeypatch.context() as m:
+        # fsspec>=2026.3.0 SFTPFileSystem.put_file can't handle directories
+        m.setattr(cls, "put_file", fsspec.AbstractFileSystem.put_file)
+        fs.put(local_testdir, "/app/testdir", recursive=True)
     try:
         yield "ssh://{username}:{password}@{host}:{port}/app/testdir/".format(
             **ssh_container
@@ -651,6 +670,11 @@ def mock_hf_api(pathlib_base, monkeypatch, hf_test_repo):  # noqa: C901
                         path=path.relative_to(pathlib_base).as_posix(),
                         oid="oid",
                     )
+
+        def _iter_repo_tree_pages(self, repo_id, path_in_repo=None, **kwargs):
+            # used by HfFileSystem in huggingface_hub>=2.3 instead of list_repo_tree
+            kwargs = {k: v for k, v in kwargs.items() if k == "recursive"}
+            yield list(self.list_repo_tree(repo_id, path_in_repo, **kwargs)), True
 
     hf_file_system.HfFileSystem.clear_instance_cache()
     monkeypatch.setattr(hf_file_system, "HfApi", MockedHfApi)

@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-import sys
 import warnings
 from collections.abc import Iterator
 from itertools import chain
 from typing import TYPE_CHECKING
 from typing import Any
+from typing import Self
 from urllib.parse import urlsplit
 
 from fsspec.asyn import sync
@@ -18,13 +18,7 @@ from upath.types import StatResultType
 
 if TYPE_CHECKING:
     from typing import Literal
-
-    if sys.version_info >= (3, 11):
-        from typing import Self
-        from typing import Unpack
-    else:
-        from typing_extensions import Self
-        from typing_extensions import Unpack
+    from typing import Unpack
 
     from upath._chain import FSSpecChainParser
     from upath.types.storage_options import HTTPStorageOptions
@@ -134,6 +128,8 @@ class HTTPPath(UPath):
         mode: int = 0o777,
         parents: bool = False,
         exist_ok: bool = False,
+        *,
+        parent_mode: int | None = None,
     ) -> None:
         raise UnsupportedOperation
 

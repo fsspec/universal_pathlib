@@ -1,6 +1,6 @@
 import os
+from datetime import UTC
 from datetime import datetime
-from datetime import timezone
 
 import pytest
 
@@ -97,7 +97,7 @@ def test_stat_warn_if_dict_interface(pth_file):
     "timestamp",
     [
         10,
-        datetime(1970, 1, 1, 0, 0, 10, tzinfo=timezone.utc),
+        datetime(1970, 1, 1, 0, 0, 10, tzinfo=UTC),
         "1970-01-01T00:00:10Z",
         "1970-01-01T00:00:10+00:00",
     ],

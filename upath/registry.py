@@ -120,10 +120,7 @@ class _Registry(MutableMapping[str, "type[upath.UPath]"]):
         _m: MutableMapping[str, str | type[upath.UPath]]
 
     def __init__(self) -> None:
-        if sys.version_info >= (3, 10):
-            eps = entry_points(group=_ENTRY_POINT_GROUP)
-        else:
-            eps = entry_points().get(_ENTRY_POINT_GROUP, [])
+        eps = entry_points(group=_ENTRY_POINT_GROUP)
         self._entries = {ep.name: ep for ep in eps}
         self._m = ChainMap({}, self.known_implementations)  # type: ignore
 
@@ -155,6 +152,7 @@ class _Registry(MutableMapping[str, "type[upath.UPath]"]):
             )
         if not item or item in self._m:
             get_upath_class.cache_clear()  # type: ignore[attr-defined]
+            _get_implementation_protocols.cache_clear()  # type: ignore[attr-defined]
         self._m[item] = value
 
     def __delitem__(self, __v: str) -> None:
@@ -211,6 +209,32 @@ def register_implementation(
     _registry[protocol] = cls
 
 
+@lru_cache  # type: ignore[misc]
+def _get_implementation_protocols(cls: type[upath.UPath]) -> list[str]:
+    """return protocols registered for a given UPath class without triggering imports"""
+    if not issubclass(cls, upath.UPath):
+        raise ValueError(f"{cls!r} is not a UPath subclass")
+    if cls.__module__ == "upath.implementations._experimental":
+        # experimental fallback implementations have no registry entry
+        return [cls.__name__[1:-4].lower()]
+    loaded = (
+        p
+        for p, c in _registry._m.maps[0].items()  # type: ignore[attr-defined]
+        if c is cls
+    )
+    known = (
+        p
+        for p, fqn in _registry.known_implementations.items()
+        if fqn == f"{cls.__module__}.{cls.__name__}"
+    )
+    eps = (
+        p
+        for p, ep in _registry._entries.items()
+        if ep.module == cls.__module__ and ep.attr == cls.__name__
+    )
+    return list(dict.fromkeys((*loaded, *known, *eps)))
+
+
 # --- get_upath_class type overloads ------------------------------------------
 
 if TYPE_CHECKING:  # noqa: C901
@@ -247,8 +271,10 @@ if TYPE_CHECKING:  # noqa: C901
     def get_upath_class(protocol: Literal["smb"]) -> type[_SMBPath]: ...
     @overload
     def get_upath_class(protocol: Literal["tar"]) -> type[_TarPath]: ...
-    @overload
-    def get_upath_class(protocol: Literal["webdav"]) -> type[_WebdavPath]: ...
+    @overload  # noqa: E301
+    def get_upath_class(
+        protocol: Literal["webdav", "webdav+http", "webdav+https"],
+    ) -> type[_WebdavPath]: ...
     @overload
     def get_upath_class(protocol: Literal["zip"]) -> type[_ZipPath]: ...
 
@@ -320,5 +346,6 @@ def get_upath_class(
                 (upath.UPath,),
                 {"__module__": "upath.implementations._experimental"},
             )
-            setattr(upath_experimental, cls_name, cls)
-            return cls
+            # lru_cache doesn't serialize concurrent first calls, so all of them
+            # must return the one class that pickle resolves from the module
+            return vars(upath_experimental).setdefault(cls_name, cls)

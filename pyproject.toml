@@ -14,19 +14,18 @@ maintainers = [
     {name = "Andreas Poehlmann", email = "andreas@poehlmann.io"},
     {name = "Norman Rzepka"},
 ]
-requires-python = ">=3.9"
+requires-python = ">=3.11"
 dependencies = [
     "fsspec >=2024.5.0",
     "pathlib-abc >=0.5.1,<0.6.0",
 ]
 classifiers = [
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.9",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Development Status :: 4 - Beta",
 ]
 keywords = ["filesystem-spec", "pathlib"]
@@ -65,7 +64,6 @@ dev = [
     # "hadoop-test-cluster",
     # "pyarrow",
     "pyftpdlib",
-    "typing_extensions; python_version<'3.11'",
 ]
 dev-third-party = [
     "pydantic",
@@ -114,6 +112,7 @@ force-exclude = '''
 (
   ^/upath/tests/pathlib/_test_support\.py
   |^/upath/tests/pathlib/test_pathlib_.*\.py
+  |^/upath/tests/pathlib/_test_pathlib_.*\.py
 )
 '''
 
@@ -128,11 +127,15 @@ addopts = "-ra -m 'not hdfs' -p no:pytest-mypy-plugins"
 markers = [
   "hdfs: mark test as hdfs",
   "pathlib: mark cpython pathlib tests",
+  "network: mark test as requiring access to the internet",
 ]
 
 [tool.coverage.run]
 branch = true
 source = ["upath"]
+omit = ["upath/_version.py"]
+# allows combining data files collected on different platforms
+relative_files = true
 
 [tool.coverage.report]
 show_missing = true

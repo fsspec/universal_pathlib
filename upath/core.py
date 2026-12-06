@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import sys
 import warnings
 from abc import ABCMeta
@@ -10,6 +11,7 @@ from collections.abc import Iterator
 from collections.abc import Mapping
 from collections.abc import Sequence
 from copy import copy
+from fnmatch import fnmatchcase
 from pathlib import PurePath
 from types import MappingProxyType
 from typing import IO
@@ -18,6 +20,7 @@ from typing import Any
 from typing import BinaryIO
 from typing import Literal
 from typing import NoReturn
+from typing import Self
 from typing import TextIO
 from typing import TypeVar
 from typing import overload
@@ -36,12 +39,16 @@ from upath._flavour import WrappedFileSystemFlavour
 from upath._flavour import upath_get_kwargs_from_url
 from upath._flavour import upath_urijoin
 from upath._info import UPathInfo
+from upath._protocol import _match_rootless_protocol
 from upath._protocol import compatible_protocol
 from upath._protocol import get_upath_protocol
 from upath._stat import UPathStatResult
+from upath.registry import _get_implementation_protocols
+from upath.registry import available_implementations
 from upath.registry import get_upath_class
 from upath.types import UNSET_DEFAULT
 from upath.types import JoinablePathLike
+from upath.types import OnNameCollisionFunc
 from upath.types import PathInfo
 from upath.types import ReadablePath
 from upath.types import ReadablePathLike
@@ -58,18 +65,32 @@ else:
     """Raised when an unsupported operation is called on a path object."""
 
 if TYPE_CHECKING:
-    import upath.implementations as _uimpl
-
-    if sys.version_info >= (3, 11):
-        from typing import Self
-    else:
-        from typing_extensions import Self
-
     from pydantic import GetCoreSchemaHandler
     from pydantic_core.core_schema import CoreSchema
 
+    from upath.implementations.cached import SimpleCachePath as _SimpleCachePath
+    from upath.implementations.cloud import AzurePath as _AzurePath
+    from upath.implementations.cloud import GCSPath as _GCSPath
+    from upath.implementations.cloud import HfPath as _HfPath
+    from upath.implementations.cloud import S3Path as _S3Path
+    from upath.implementations.data import DataPath as _DataPath
+    from upath.implementations.ftp import FTPPath as _FTPPath
+    from upath.implementations.github import GitHubPath as _GitHubPath
+    from upath.implementations.hdfs import HDFSPath as _HDFSPath
+    from upath.implementations.http import HTTPPath as _HTTPPath
+    from upath.implementations.local import FilePath as _FilePath
+    from upath.implementations.local import PosixUPath as _PosixUPath
+    from upath.implementations.local import WindowsUPath as _WindowsUPath
+    from upath.implementations.memory import MemoryPath as _MemoryPath
+    from upath.implementations.sftp import SFTPPath as _SFTPPath
+    from upath.implementations.smb import SMBPath as _SMBPath
+    from upath.implementations.tar import TarPath as _TarPath
+    from upath.implementations.webdav import WebdavPath as _WebdavPath
+    from upath.implementations.zip import ZipPath as _ZipPath
+
     _MT = TypeVar("_MT")
-    _WT = TypeVar("_WT", bound="WritablePath")
+
+_WT = TypeVar("_WT", bound="WritablePath")
 
 __all__ = [
     "UPath",
@@ -117,11 +138,65 @@ def _raise_unsupported(cls_name: str, method: str) -> NoReturn:
     raise UnsupportedOperation(f"{cls_name}.{method}() is unsupported")
 
 
+def _accepts_keyword(func: Any, name: str) -> bool:
+    try:
+        params = inspect.signature(func).parameters
+    except (TypeError, ValueError):
+        return False
+    return name in params or any(
+        p.kind is inspect.Parameter.VAR_KEYWORD for p in params.values()
+    )
+
+
+def _generic_mv_fs(fs: AbstractFileSystem) -> AbstractFileSystem | None:
+    # returns the filesystem that would run AbstractFileSystem.mv, if any
+    mv = fs.mv
+    if getattr(mv, "__func__", None) is AbstractFileSystem.mv:
+        return mv.__self__  # type: ignore[no-any-return]
+    return None
+
+
+def _move_tree(fs: AbstractFileSystem, path1: str, path2: str) -> None:
+    # Replaces AbstractFileSystem.mv(path1, path2, recursive=True) which, with
+    # fsspec>=2026.6.0, raises after copying all files on object stores,
+    # because cp_file() fails for pseudo-directories without a backing key.
+    src = fs._strip_protocol(path1).rstrip("/")
+    dst = fs._strip_protocol(path2).rstrip("/")
+    dirs = {dst}
+    files1: list[str] = []
+    files2: list[str] = []
+    for p, info in fs.find(src, withdirs=True, detail=True).items():
+        p = p.rstrip("/")
+        if p != src and not p.startswith(f"{src}/"):
+            raise ValueError(f"unexpected path {p!r} below {src!r}")
+        t = f"{dst}{p[len(src):]}"
+        if info["type"] == "directory":
+            dirs.add(t)
+        else:
+            files1.append(p)
+            files2.append(t)
+    for d in sorted(dirs):
+        fs.makedirs(d, exist_ok=True)
+    if files1:
+        fs.copy(files1, files2, on_error="raise")
+    fs.rm(src, recursive=True)
+
+
 class _IncompatibleProtocolError(TypeError, ValueError):
     """switch to TypeError for incompatible protocols in a backward compatible way.
 
     !!! Do not use this exception directly !!!
+    Catch TypeError instead, if you need to handle incompatible protocol errors.
+
+    We'll do the switch in a future major release.
     """
+
+    # evil: make this look like a built-in TypeError
+    __module__ = "builtins"
+    __qualname__ = "TypeError"
+
+    def __repr__(self) -> str:
+        return f"TypeError({', '.join(map(repr, self.args))})"
 
 
 class _UPathMeta(ABCMeta):
@@ -132,26 +207,25 @@ class _UPathMeta(ABCMeta):
     - force calling __init__ on instance creation for instances of a non-subclass
     """
 
-    if sys.version_info < (3, 11):
-        # pathlib 3.9 and 3.10 supported `Path[str]` but
-        # did not return a GenericAlias but the class itself?
-        def __getitem__(cls, key):
-            return cls
+    # hidden from static type checkers: some of them (e.g. ty) use the
+    # return type of an annotated metaclass __call__ instead of the
+    # overloaded UPath.__new__, which breaks narrowing on `protocol=...`
+    if not TYPE_CHECKING:
 
-    def __call__(cls: type[_MT], *args: Any, **kwargs: Any) -> _MT:
-        # create a copy if UPath class
-        try:
-            (arg0,) = args
-        except ValueError:
-            pass
-        else:
-            if isinstance(arg0, UPath) and not kwargs:
-                return copy(arg0)  # type: ignore[return-value]
-        # We do this call manually, because cls could be a registered
-        # subclass of UPath that is not directly inheriting from UPath.
-        inst = cls.__new__(cls, *args, **kwargs)
-        inst.__init__(*args, **kwargs)  # type: ignore[misc]
-        return inst
+        def __call__(cls: type[_MT], *args: Any, **kwargs: Any) -> _MT:
+            # create a copy if UPath class
+            try:
+                (arg0,) = args
+            except ValueError:
+                pass
+            else:
+                if isinstance(arg0, UPath) and not kwargs:
+                    return copy(arg0)  # type: ignore[return-value]
+            # We do this call manually, because cls could be a registered
+            # subclass of UPath that is not directly inheriting from UPath.
+            inst = cls.__new__(cls, *args, **kwargs)
+            inst.__init__(*args, **kwargs)  # type: ignore[misc]
+            return inst
 
 
 class _UPathMixin(metaclass=_UPathMeta):
@@ -445,7 +519,7 @@ class _UPathMixin(metaclass=_UPathMeta):
 
     _protocol_dispatch: bool | None = None
 
-    def __new__(
+    def __new__(  # noqa C901
         cls,
         *args: JoinablePathLike,
         protocol: str | None = None,
@@ -476,6 +550,43 @@ class _UPathMixin(metaclass=_UPathMeta):
             if "incompatible with" in str(e):
                 raise _IncompatibleProtocolError(str(e)) from e
             raise
+
+        if (
+            not pth_protocol
+            and protocol is None
+            and args
+            and isinstance(args[0], str)
+            and (rootless := _match_rootless_protocol(args[0]))
+        ):
+            warnings.warn(
+                f"{args[0]!r} looks like a {rootless!r} uri with a relative path,"
+                " which is not supported and is interpreted as a local path."
+                f" Use an absolute uri like '{rootless}:///path/to/file' or pass"
+                f" protocol={rootless!r} explicitly.",
+                UserWarning,
+                stacklevel=3,
+            )
+
+        # subclasses should default to their own protocol
+        if protocol is None and cls is not UPath:
+            impl_protocols = _get_implementation_protocols(cls)
+            if not pth_protocol and impl_protocols:
+                pth_protocol = impl_protocols[0]
+            elif pth_protocol and pth_protocol not in impl_protocols:
+                msg_protocol = pth_protocol
+                if not pth_protocol:
+                    msg_protocol = "'' (empty string)"
+                msg = (
+                    f"{cls.__name__!s}(...) detected protocol {msg_protocol!s}"
+                    f" which is incompatible with {cls.__name__}."
+                )
+                if not pth_protocol or pth_protocol not in available_implementations():
+                    msg += (
+                        " Did you forget to register the subclass for this protocol"
+                        " with upath.registry.register_implementation()?"
+                    )
+                raise _IncompatibleProtocolError(msg)
+
         # determine which UPath subclass to dispatch to
         upath_cls: type[UPath] | None
         if cls._protocol_dispatch or cls._protocol_dispatch is None:
@@ -509,26 +620,24 @@ class _UPathMixin(metaclass=_UPathMeta):
             raise RuntimeError("UPath.__new__ expected cls to be subclass of UPath")
 
         else:
-            msg_protocol = repr(pth_protocol)
+            msg_protocol = pth_protocol
             if not pth_protocol:
-                msg_protocol += " (empty string)"
+                msg_protocol = "'' (empty string)"
             msg = (
-                f"{cls.__name__!s}(...) detected protocol {msg_protocol!s} and"
-                f" returns a {upath_cls.__name__} instance that isn't a direct"
-                f" subclass of {cls.__name__}. This will raise an exception in"
-                " future universal_pathlib versions. To prevent the issue, use"
-                " UPath(...) to create instances of unrelated protocols or you"
-                f" can instead derive your subclass {cls.__name__!s}(...) from"
-                f" {upath_cls.__name__} or alternatively override behavior via"
-                f" registering the {cls.__name__} implementation with protocol"
-                f" {msg_protocol!s} replacing the default implementation."
+                f"{cls.__name__!s}(...) detected protocol {msg_protocol!s}"
+                f" which is incompatible with {cls.__name__}."
             )
-            warnings.warn(
-                msg,
-                DeprecationWarning,
-                stacklevel=2,
-            )
-            upath_cls = cls
+            if (
+                # find a better way
+                (not pth_protocol and cls.__name__ not in ["CloudPath", "LocalPath"])
+                or pth_protocol
+                and pth_protocol not in available_implementations()
+            ):
+                msg += (
+                    " Did you forget to register the subclass for this protocol"
+                    " with upath.registry.register_implementation()?"
+                )
+            raise _IncompatibleProtocolError(msg)
 
         return object.__new__(upath_cls)
 
@@ -558,10 +667,12 @@ class _UPathMixin(metaclass=_UPathMeta):
         chain_parser :
             A chain parser instance for chained urlpaths. _(experimental)_
         **storage_options :
-            Additional storage options for the path.
+            Additional storage options for the path. All keyword arguments
+            are passed to the fsspec filesystem class when the filesystem
+            is instantiated. To reuse the configuration of an existing
+            fsspec filesystem instance `fs`, pass `**fs.storage_options`.
 
         """
-
         # todo: avoid duplicating this call from __new__
         protocol = get_upath_protocol(
             args[0] if args else "",
@@ -579,6 +690,12 @@ class _UPathMixin(metaclass=_UPathMeta):
         #   is really necessary though. A warning might be enough...
         if not compatible_protocol(protocol, *args):
             raise ValueError("can't combine incompatible UPath protocols")
+
+        # subclasses should default to their own protocol
+        if not protocol:
+            impl_protocols = _get_implementation_protocols(type(self))
+            if impl_protocols:
+                protocol = impl_protocols[0]
 
         if args:
             args0 = args[0]
@@ -841,119 +958,119 @@ class UPath(_UPathMixin, WritablePath, ReadablePath):
             *args: JoinablePathLike,
             protocol: Literal["simplecache"],
             **_: Any,
-        ) -> _uimpl.cached.SimpleCachePath: ...
+        ) -> _SimpleCachePath: ...
         @overload  # noqa: E301
         def __new__(
             cls,
             *args: JoinablePathLike,
             protocol: Literal["gcs", "gs"],
             **_: Any,
-        ) -> _uimpl.cloud.GCSPath: ...
+        ) -> _GCSPath: ...
         @overload  # noqa: E301
         def __new__(
             cls,
             *args: JoinablePathLike,
             protocol: Literal["s3", "s3a"],
             **_: Any,
-        ) -> _uimpl.cloud.S3Path: ...
+        ) -> _S3Path: ...
         @overload  # noqa: E301
         def __new__(
             cls,
             *args: JoinablePathLike,
             protocol: Literal["az", "abfs", "abfss", "adl"],
             **_: Any,
-        ) -> _uimpl.cloud.AzurePath: ...
+        ) -> _AzurePath: ...
         @overload  # noqa: E301
         def __new__(
             cls,
             *args: JoinablePathLike,
             protocol: Literal["hf"],
             **_: Any,
-        ) -> _uimpl.cloud.HfPath: ...
+        ) -> _HfPath: ...
         @overload  # noqa: E301
         def __new__(
             cls,
             *args: JoinablePathLike,
             protocol: Literal["data"],
             **_: Any,
-        ) -> _uimpl.data.DataPath: ...
+        ) -> _DataPath: ...
         @overload  # noqa: E301
         def __new__(
             cls,
             *args: JoinablePathLike,
             protocol: Literal["ftp"],
             **_: Any,
-        ) -> _uimpl.ftp.FTPPath: ...
+        ) -> _FTPPath: ...
         @overload  # noqa: E301
         def __new__(
             cls,
             *args: JoinablePathLike,
             protocol: Literal["github"],
             **_: Any,
-        ) -> _uimpl.github.GitHubPath: ...
+        ) -> _GitHubPath: ...
         @overload  # noqa: E301
         def __new__(
             cls,
             *args: JoinablePathLike,
             protocol: Literal["hdfs"],
             **_: Any,
-        ) -> _uimpl.hdfs.HDFSPath: ...
+        ) -> _HDFSPath: ...
         @overload  # noqa: E301
         def __new__(
             cls,
             *args: JoinablePathLike,
             protocol: Literal["http", "https"],
             **_: Any,
-        ) -> _uimpl.http.HTTPPath: ...
+        ) -> _HTTPPath: ...
         @overload  # noqa: E301
         def __new__(
             cls,
             *args: JoinablePathLike,
             protocol: Literal["file", "local"],
             **_: Any,
-        ) -> _uimpl.local.FilePath: ...
+        ) -> _FilePath: ...
         @overload  # noqa: E301
         def __new__(
             cls,
             *args: JoinablePathLike,
             protocol: Literal["memory"],
             **_: Any,
-        ) -> _uimpl.memory.MemoryPath: ...
+        ) -> _MemoryPath: ...
         @overload  # noqa: E301
         def __new__(
             cls,
             *args: JoinablePathLike,
             protocol: Literal["sftp", "ssh"],
             **_: Any,
-        ) -> _uimpl.sftp.SFTPPath: ...
+        ) -> _SFTPPath: ...
         @overload  # noqa: E301
         def __new__(
             cls,
             *args: JoinablePathLike,
             protocol: Literal["smb"],
             **_: Any,
-        ) -> _uimpl.smb.SMBPath: ...
+        ) -> _SMBPath: ...
         @overload  # noqa: E301
         def __new__(
             cls,
             *args: JoinablePathLike,
             protocol: Literal["tar"],
             **_: Any,
-        ) -> _uimpl.tar.TarPath: ...
+        ) -> _TarPath: ...
         @overload  # noqa: E301
         def __new__(
             cls,
             *args: JoinablePathLike,
-            protocol: Literal["webdav"],
+            protocol: Literal["webdav", "webdav+http", "webdav+https"],
             **_: Any,
-        ) -> _uimpl.webdav.WebdavPath: ...
+        ) -> _WebdavPath: ...
         @overload  # noqa: E301
         def __new__(
             cls,
             *args: JoinablePathLike,
             protocol: Literal["zip"],
             **_: Any,
-        ) -> _uimpl.zip.ZipPath: ...
+        ) -> _ZipPath: ...
 
         if sys.platform == "win32":
 
@@ -963,7 +1080,7 @@ class UPath(_UPathMixin, WritablePath, ReadablePath):
                 *args: JoinablePathLike,
                 protocol: Literal[""],
                 **_: Any,
-            ) -> _uimpl.local.WindowsUPath: ...
+            ) -> _WindowsUPath: ...
 
         else:
 
@@ -973,7 +1090,7 @@ class UPath(_UPathMixin, WritablePath, ReadablePath):
                 *args: JoinablePathLike,
                 protocol: Literal[""],
                 **_: Any,
-            ) -> _uimpl.local.PosixUPath: ...
+            ) -> _PosixUPath: ...
 
         @overload  # noqa: E301
         def __new__(
@@ -1230,16 +1347,34 @@ class UPath(_UPathMixin, WritablePath, ReadablePath):
         fs = base.fs
         base_path = base.path
         if not fs.isdir(base_path):
-            raise NotADirectoryError(str(self))
-        for name in fs.listdir(base_path):
+            # cached listings can misreport a directory that collides with a
+            # file of the same name (i.e. s3fs), so check again without cache
+            fs.invalidate_cache(base_path)
+            if not fs.isdir(base_path):
+                raise NotADirectoryError(str(self))
+        name: str
+        seen: set[str] = set()
+        base_name = base_path.removesuffix(sep)
+        for info in fs.listdir(base_path):
             # fsspec returns dictionaries
-            if isinstance(name, dict):
-                name = name.get("name")
+            if isinstance(info, dict):
+                name = info["name"]
+            else:
+                name, info = info, {}  # type: ignore[assignment]
+            name = name.removesuffix(sep)
+            if name == base_name:
+                # the directory itself is not a child, i.e. s3 directory
+                # markers or empty-named prefixes from keys containing "//"
+                continue
+            # only want the path name with iterdir
+            _, _, name = name.rpartition(self.parser.sep)
             if name in {".", ".."}:
                 # Yielding a path object for these makes little sense
                 continue
-            # only want the path name with iterdir
-            _, _, name = name.removesuffix(sep).rpartition(self.parser.sep)
+            if name in seen:
+                # a file and a directory can share a name on object stores
+                continue
+            seen.add(name)
             yield base.with_segments(base_path, name)
 
     def __open_reader__(self) -> BinaryIO:
@@ -1347,9 +1482,48 @@ class UPath(_UPathMixin, WritablePath, ReadablePath):
         self,
         source: ReadablePath,
         follow_symlinks: bool = True,
+        on_name_collision: OnNameCollisionFunc | None = None,
         **kwargs: Any,
     ) -> None:
-        return super()._copy_from(source, follow_symlinks)
+        """
+        UPath custom:: Recursively copy the given path to this path.
+        """
+        # fixme: it would be best if this would be upstreamed
+        from pathlib_abc import vfsopen
+        from pathlib_abc import vfspath
+        from pathlib_abc._os import copyfileobj
+        from pathlib_abc._os import ensure_different_files
+
+        stack: list[tuple[ReadablePath, WritablePath]] = [(source, self)]
+        while stack:
+            src, dst = stack.pop()
+            info = src.info
+            if not follow_symlinks and info.is_symlink():
+                dst.symlink_to(vfspath(src.readlink()), src.info.is_dir())
+            elif on_name_collision and info.is_file() and info.is_dir():
+                dst_file, dst_dir = on_name_collision(src, dst)
+                if dst_file is not None:
+                    ensure_different_files(src, dst_file)
+                    with vfsopen(src, "rb") as source_f:
+                        with vfsopen(dst_file, "wb") as target_f:
+                            copyfileobj(source_f, target_f)
+                if dst_dir is not None:
+                    children = src.iterdir()
+                    dst_dir.mkdir()
+                    # feed through dict.fromkeys to remove duplicates
+                    for child in dict.fromkeys(children):
+                        stack.append((child, dst_dir.joinpath(child.name)))
+            elif info.is_dir():
+                children = src.iterdir()
+                dst.mkdir()
+                # feed through dict.fromkeys to remove duplicates
+                for child in dict.fromkeys(children):
+                    stack.append((child, dst.joinpath(child.name)))
+            else:
+                ensure_different_files(src, dst)
+                with vfsopen(src, "rb") as source_f:
+                    with vfsopen(dst, "wb") as target_f:
+                        copyfileobj(source_f, target_f)
 
     # --- WritablePath attributes -------------------------------------
 
@@ -1365,10 +1539,18 @@ class UPath(_UPathMixin, WritablePath, ReadablePath):
         mode: int = 0o777,
         parents: bool = False,
         exist_ok: bool = False,
+        *,
+        parent_mode: int | None = None,
     ) -> None:
         """
         Create a new directory at this given path.
         """
+        if parent_mode is not None:
+            warnings.warn(
+                f"{type(self).__name__}.mkdir(): parent_mode is currently ignored.",
+                UserWarning,
+                stacklevel=2,
+            )
         if parents and not exist_ok and self.exists():
             raise FileExistsError(str(self))
         try:
@@ -1431,14 +1613,19 @@ class UPath(_UPathMixin, WritablePath, ReadablePath):
         **fsspec_kwargs: Any,
     ) -> IO[Any]:
         """
-        Open the file pointed by this path and return a file object, as
-        the built-in open() function does.
+        Open the file pointed to by this path and return a file object.
+
+        The file is opened via the `open()` method of the fsspec filesystem
+        (`self.fs.open(self.path, mode=mode, **fsspec_kwargs)`). The returned
+        object is the file-like object provided by the filesystem
+        implementation, and not necessarily a builtin file object.
 
         Parameters
         ----------
         mode:
             Opening mode. Default is 'r'.
         buffering:
+            Converted to the fsspec `block_size` option if provided.
             Default is the block size of the underlying fsspec filesystem.
         encoding:
             Encoding is only used in text mode. Default is None.
@@ -1447,7 +1634,26 @@ class UPath(_UPathMixin, WritablePath, ReadablePath):
         newline:
             Newline handling. Only used in text mode. Default is None.
         **fsspec_kwargs:
-            Additional options for the fsspec filesystem.
+            Additional keyword arguments for the `open()` method of the fsspec
+            filesystem, which usually passes them on to its file object.
+            Common examples are `block_size`, `cache_type` and `cache_options`.
+            Supported options depend on the filesystem implementation.
+
+        Note
+        ----
+        `fsspec_kwargs` only configure the returned file object. Options that
+        configure the filesystem itself (credentials, endpoints, or filesystem
+        wide defaults like `default_cache_type` for s3fs) are storage options
+        and have to be passed to the `UPath` constructor instead.
+
+        Examples
+        --------
+        >>> from upath import UPath
+        >>> p = UPath("s3://my-bucket/path/to/file.txt")
+        >>> f = p.open("rb", cache_type="first", block_size=2**20)
+        >>> p = UPath("s3://my-bucket/path/to/file.txt", default_cache_type="first")
+        >>> f = p.open("rb")
+
         """
         # match the signature of pathlib.Path.open()
         if buffering is not UNSET_DEFAULT:
@@ -1657,12 +1863,31 @@ class UPath(_UPathMixin, WritablePath, ReadablePath):
             )
         if self._relative_base is not None:
             self = self.absolute()
-        path_pattern = self.joinpath(pattern).path
         sep = self.parser.sep
+        dirs_only = isinstance(pattern, str) and pattern.endswith(sep)
+        path_pattern = self.joinpath(pattern).path
         base = self.path
-        for name in self.fs.glob(path_pattern):
+        for name in self._fs_glob(path_pattern, dirs_only):
             name = name.removeprefix(base).removeprefix(sep)
             yield self.joinpath(name)
+
+    def _fs_glob(self, path_pattern: str, dirs_only: bool) -> Iterator[str]:
+        """glob the filesystem, optionally only yielding directories"""
+        if not dirs_only:
+            yield from self.fs.glob(path_pattern)
+            return
+        # filter by type instead of passing a trailing separator to fsspec,
+        # because filesystems differ in how they handle it in glob patterns
+        sep = self.parser.sep
+        seen = set()
+        path_pattern = path_pattern.rstrip(sep)
+        for name, info in self.fs.glob(path_pattern, detail=True).items():
+            if info.get("type") != "directory":
+                continue
+            name = name.rstrip(sep)
+            if name not in seen:
+                seen.add(name)
+                yield name
 
     def rglob(
         self,
@@ -1690,22 +1915,22 @@ class UPath(_UPathMixin, WritablePath, ReadablePath):
         if _FSSPEC_HAS_WORKING_GLOB is None:
             _check_fsspec_has_working_glob()
 
+        sep = self.parser.sep
+        dirs_only = isinstance(pattern, str) and pattern.endswith(sep)
         if _FSSPEC_HAS_WORKING_GLOB:
             r_path_pattern = self.joinpath("**", pattern).path
-            sep = self.parser.sep
             base = self.path
-            for name in self.fs.glob(r_path_pattern):
+            for name in self._fs_glob(r_path_pattern, dirs_only):
                 name = name.removeprefix(base).removeprefix(sep)
                 yield self.joinpath(name)
 
         else:
             path_pattern = self.joinpath(pattern).path
             r_path_pattern = self.joinpath("**", pattern).path
-            sep = self.parser.sep
             base = self.path
             seen = set()
             for p in (path_pattern, r_path_pattern):
-                for name in self.fs.glob(p):
+                for name in self._fs_glob(p, dirs_only):
                     name = name.removeprefix(base).removeprefix(sep)
                     if name in seen:
                         continue
@@ -1858,7 +2083,7 @@ class UPath(_UPathMixin, WritablePath, ReadablePath):
             return
         self.fs.rm(self.path, recursive=False)
 
-    def rmdir(self, recursive: bool = True) -> None:  # fixme: non-standard
+    def rmdir(self, recursive: bool = UNSET_DEFAULT) -> None:  # fixme: non-standard
         """
         Remove this directory.
 
@@ -1868,17 +2093,39 @@ class UPath(_UPathMixin, WritablePath, ReadablePath):
         as it supports a `recursive` parameter to remove non-empty
         directories and defaults to recursive deletion.
 
-        This behavior is likely to change in future releases once
-        `.delete()` is introduced.
+        Removing a non-empty directory without passing `recursive`
+        raises a FutureWarning: in universal-pathlib 0.4.0 the default
+        becomes non-recursive, matching pathlib.Path.rmdir(). Pass
+        `recursive=True` explicitly to keep removing a directory and
+        its contents.
 
         """
         if not self.is_dir():
             raise NotADirectoryError(str(self))
-        if not recursive and next(self.iterdir()):  # type: ignore[arg-type]
-            raise OSError(f"Not recursive and directory not empty: {self}")
+        if recursive is UNSET_DEFAULT:
+            recursive = True
+            if next(self.iterdir(), None) is not None:
+                warnings.warn(
+                    f"{type(self).__name__}.rmdir() currently removes a non-empty"
+                    " directory and its contents. In universal-pathlib 0.4.0 it will"
+                    " raise, like pathlib.Path.rmdir() does. Pass recursive=True to"
+                    " keep removing the contents.",
+                    FutureWarning,
+                    stacklevel=2,
+                )
+        elif not recursive:
+            if next(self.iterdir(), None) is not None:
+                raise OSError(f"Not recursive and directory not empty: {self}")
+            self._rmdir_empty()
+            return
         self.fs.rm(self.path, recursive=recursive)
 
-    def rename(
+    def _rmdir_empty(self) -> None:
+        # some filesystems refuse to rm a directory without recursive=True,
+        # but recursively removing an empty directory only removes itself
+        self.fs.rm(self.path, recursive=True)
+
+    def rename(  # noqa: C901
         self,
         target: WritablePathLike,
         *,  # note: non-standard compared to pathlib
@@ -1973,6 +2220,21 @@ class UPath(_UPathMixin, WritablePath, ReadablePath):
                 stacklevel=2,
             )
             kwargs["maxdepth"] = maxdepth
+        if "recursive" not in kwargs and _accepts_keyword(self.fs.mv, "recursive"):
+            # without recursive=True some filesystems (i.e. memory, s3)
+            # fail to move directories or silently move nothing at all.
+            # Filesystems whose mv() does not accept it (i.e. sftp) do a
+            # native rename which already handles directories.
+            try:
+                is_dir = self.fs.info(source_abs.path)["type"] == "directory"
+            except FileNotFoundError:
+                is_dir = False
+            if is_dir:
+                mv_fs = None if kwargs else _generic_mv_fs(self.fs)
+                if mv_fs is not None:
+                    _move_tree(mv_fs, source_abs.path, target_abs.path)
+                    return target
+                kwargs["recursive"] = True
         self.fs.mv(
             source_abs.path,
             target_abs.path,
@@ -2195,7 +2457,21 @@ class UPath(_UPathMixin, WritablePath, ReadablePath):
                 UserWarning,
                 stacklevel=2,
             )
-        return self.full_match(path_pattern.replace("**", "*"))
+        path_pattern = path_pattern.replace("**", "*")
+        if self.full_match(path_pattern):
+            return True
+        # Like pathlib, a relative pattern is matched from the right, so
+        # UPath("s3://bucket/a/b").match("b") is True.
+        if path_pattern.startswith("/") or "://" in path_pattern:
+            return False
+        pattern_parts = path_pattern.rstrip("/").split("/")
+        path_parts = self.parts[1:] if self.anchor else self.parts
+        if len(pattern_parts) > len(path_parts):
+            return False
+        return all(
+            fnmatchcase(part, pat)
+            for part, pat in zip(reversed(path_parts), reversed(pattern_parts))
+        )
 
     @classmethod
     def __get_pydantic_core_schema__(

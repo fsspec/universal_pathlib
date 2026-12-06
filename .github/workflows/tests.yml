@@ -24,31 +24,74 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-        pyv: ['3.9', '3.10', '3.11', '3.12', '3.13', '3.14']
+        pyv: ['3.11', '3.12', '3.13', '3.14', '3.15']
         session: ['tests']
 
         include:
           - os: ubuntu-latest
-            pyv: '3.9'
+            pyv: '3.11'
             session: 'tests-minversion'
+          # free-threaded build, see FREE_THREADED_PYTHONS in noxfile.py
+          - os: ubuntu-latest
+            pyv: '3.15t'
+            session: 'tests'
 
     steps:
     - name: Check out the repository
       uses: actions/checkout@v4
       with:
         fetch-depth: 0
+        persist-credentials: false
 
     - uses: hynek/setup-cached-uv@v2
 
     - name: Run tests
-      run: uvx nox --sessions ${{ matrix.session }} --python ${{ matrix.pyv }} -- --cov-report=xml
+      run: uvx nox --sessions ${{ matrix.session }} --python ${{ matrix.pyv }} -- --cov-report=
+
+    - name: Upload coverage data
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: coverage-data-${{ matrix.os }}-${{ matrix.pyv }}-${{ matrix.session }}
+        path: .coverage.*
+        include-hidden-files: true
+        if-no-files-found: ignore
+
+  coverage:
+    needs: tests
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Check out the repository
+      uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+
+    - uses: hynek/setup-cached-uv@v2
+
+    - name: Download coverage data
+      uses: actions/download-artifact@v8
+      with:
+        pattern: coverage-data-*
+        merge-multiple: true
+
+    - name: Combine coverage and report
+      run: uvx nox --sessions coverage
+
+    - name: Upload HTML report
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: coverage-html-report
+        path: htmlcov
 
   typesafety:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        pyv: ['3.9', '3.10', '3.11', '3.12', '3.13', '3.14']
+        pyv: ['3.11', '3.12', '3.13', '3.14', '3.15']
 
     steps:
     - name: Check out the repository
@@ -60,6 +103,35 @@ jobs:
 
     - name: Run tests
       run: uvx nox --sessions type-safety --python ${{ matrix.pyv }}
+
+  type-checking:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Check out the repository
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+
+    - uses: hynek/setup-cached-uv@v2
+
+    - name: Run mypy for all supported python versions
+      run: uvx nox --sessions type-checking
+
+  type-narrowing:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Check out the repository
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+
+    - uses: hynek/setup-cached-uv@v2
+
+    - name: Check constructor type narrowing with mypy, pyright and ty
+      run: uvx nox --sessions type-narrowing
 
   lint:
     runs-on: ubuntu-latest

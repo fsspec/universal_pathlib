@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import sys
 from typing import TYPE_CHECKING
 
 from upath.core import UPath
@@ -8,11 +7,7 @@ from upath.types import JoinablePathLike
 
 if TYPE_CHECKING:
     from typing import Literal
-
-    if sys.version_info >= (3, 11):
-        from typing import Unpack
-    else:
-        from typing_extensions import Unpack
+    from typing import Unpack
 
     from upath._chain import FSSpecChainParser
     from upath.types.storage_options import SFTPStorageOptions
@@ -28,7 +23,7 @@ class SFTPPath(UPath):
         def __init__(
             self,
             *args: JoinablePathLike,
-            protocol: Literal["sftp"] | None = ...,
+            protocol: Literal["sftp", "ssh"] | None = ...,
             chain_parser: FSSpecChainParser = ...,
             **storage_options: Unpack[SFTPStorageOptions],
         ) -> None: ...

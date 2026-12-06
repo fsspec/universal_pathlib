@@ -1,7 +1,10 @@
 import functools
+import json
 import os
 import platform
+import re
 import sys
+import urllib.request
 
 import pytest
 
@@ -14,13 +17,31 @@ from ..cases import ReadablePathTests
 from ..utils import OverrideMeta
 from ..utils import overrides_base
 
-pytestmark = pytest.mark.skipif(
-    os.environ.get("CI", False)
-    and not (
-        platform.system() == "Linux" and sys.version_info[:2] in {(3, 9), (3, 13)}
+pytestmark = [
+    pytest.mark.skipif(
+        os.environ.get("CI", False)
+        and not (
+            platform.system() == "Linux" and sys.version_info[:2] in {(3, 11), (3, 13)}
+        ),
+        reason="Skipping GitHubPath tests to prevent rate limiting on GitHub API.",
     ),
-    reason="Skipping GitHubPath tests to prevent rate limiting on GitHub API.",
-)
+    pytest.mark.network,
+]
+
+
+def github_rate_limit_exhausted() -> bool:
+    """Check the GitHub API rate limit (this request doesn't count against it)."""
+    try:
+        with urllib.request.urlopen(
+            "https://api.github.com/rate_limit", timeout=10
+        ) as r:
+            return json.load(r)["resources"]["core"]["remaining"] == 0
+    except Exception:
+        return False
+
+
+# requests: "503 Server Error: ... for url: ...", aiohttp: "503, message='...', url=..."
+SERVER_ERROR = re.compile(r"\b5\d\d(?: Server Error:|, message=)")
 
 
 def xfail_on_github_connection_error(func):
@@ -32,14 +53,21 @@ def xfail_on_github_connection_error(func):
             return func(self, *args, **kwargs)
         except Exception as e:
             str_e = str(e)
-            if "rate limit exceeded" in str_e or "too many requests for url" in str_e:
+            lower_e = str_e.lower()
+            if "rate limit exceeded" in lower_e or "too many requests" in lower_e:
                 pytest.xfail("GitHub API rate limit exceeded")
+            elif SERVER_ERROR.search(str_e) and "github" in lower_e:
+                pytest.xfail("GitHub server error")
             elif (
                 "nodename nor servname provided, or not known" in str_e
                 or "Network is unreachable" in str_e
                 or "NameResolutionError" in str_e
             ):
                 pytest.xfail("No internet connection")
+            elif github_rate_limit_exhausted():
+                # fsspec's exists() and find() swallow rate limit errors, so
+                # tests can fail with missing files instead
+                pytest.xfail("GitHub API rate limit exceeded")
             else:
                 raise
 
