@@ -5,10 +5,8 @@ import warnings
 from pathlib import Path
 
 import pytest
-from fsspec import __version__ as fsspec_version
 from fsspec import filesystem
 from fsspec import get_filesystem_class
-from packaging.version import Version
 from pathlib_abc import PathParser
 from pathlib_abc import vfspath
 
@@ -358,14 +356,7 @@ class ReadablePathTests:
             "*.txt",
             "*",
             "*/",
-            pytest.param(
-                "**/*.txt",
-                marks=(
-                    pytest.mark.xfail(reason="requires fsspec>=2023.9.0")
-                    if Version(fsspec_version) < Version("2023.9.0")
-                    else ()
-                ),
-            ),
+            "**/*.txt",
         ),
     )
     def test_glob(self, pathlib_base, pattern):

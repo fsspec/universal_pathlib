@@ -126,7 +126,7 @@ if http_path.exists():
 - :fontawesome-solid-folder: `file:` and `local:` Local filesystem
 - :fontawesome-solid-memory: `memory:` Ephemeral filesystem in RAM
 - :fontawesome-brands-microsoft: `az:`, `adl:`, `abfs:` and `abfss:` Azure Storage _(requires `adlfs`)_
-- :fontawesome-solid-database: `data:` RFC 2397 style data URLs _(requires `fsspec>=2023.12.2`)_
+- :fontawesome-solid-database: `data:` RFC 2397 style data URLs
 - :fontawesome-solid-network-wired: `ftp:` FTP filesystem
 - :fontawesome-brands-github: `github:` GitHub repository filesystem
 - :fontawesome-solid-globe: `http:` and `https:` HTTP(S)-based filesystem

@@ -57,23 +57,6 @@ __all__ = [
 ]
 
 
-_LISTDIR_WORKS_ON_FILES: bool | None = None
-
-
-def _check_listdir_works_on_files() -> bool:
-    global _LISTDIR_WORKS_ON_FILES
-    from fsspec.implementations.local import LocalFileSystem
-
-    fs = LocalFileSystem()
-    try:
-        fs.ls(__file__)
-    except NotADirectoryError:
-        _LISTDIR_WORKS_ON_FILES = w = False
-    else:
-        _LISTDIR_WORKS_ON_FILES = w = True
-    return w
-
-
 def _warn_protocol_storage_options(
     cls: type,
     protocol: str | None,
@@ -778,13 +761,6 @@ class FilePath(UPath):
 
     def __fspath__(self) -> str:
         return self.path
-
-    def iterdir(self) -> Iterator[Self]:
-        if _LISTDIR_WORKS_ON_FILES is None:
-            _check_listdir_works_on_files()
-        elif _LISTDIR_WORKS_ON_FILES and self.is_file():
-            raise NotADirectoryError(f"{self}")
-        return super().iterdir()
 
     @property
     def _url(self) -> SplitResult:
