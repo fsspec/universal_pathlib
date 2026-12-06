@@ -20,6 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - upath.registry: return the same fallback class for fsspec protocols without a UPath implementation when it's first looked up from multiple threads at once, so that their paths can be pickled and compared
 
+### Fixed
+- upath.registry: clear the `get_upath_class()` cache whenever a protocol is registered, so a protocol looked up before it was registered no longer keeps returning `None` (#612)
+
 ## [0.3.11] - 2026-11-24
 
 ### Added
