@@ -31,6 +31,10 @@ jobs:
           - os: ubuntu-latest
             pyv: '3.11'
             session: 'tests-minversion'
+          # free-threaded build, see FREE_THREADED_PYTHONS in noxfile.py
+          - os: ubuntu-latest
+            pyv: '3.15t'
+            session: 'tests'
 
     steps:
     - name: Check out the repository

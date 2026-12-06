@@ -251,6 +251,17 @@ This runs the test suite against a selection of supported fsspec versions. To
 test a single version, run e.g. `nox --session="tests-fsspec(2024.12.0)"`. In
 CI, these sessions run weekly and on demand via the "fsspec versions" workflow.
 
+### Run Tests on Free-Threaded Python
+
+```bash
+nox --session=tests-3.15t
+```
+
+This runs the test suite on the free-threaded build of Python 3.15, which uv
+installs if it's missing. gcsfs and hf-xet don't provide free-threaded wheels,
+so they aren't installed and the gcs tests are skipped. PyNaCl (required for
+the sftp tests) is built from source, which requires a C compiler.
+
 ### List All Available Sessions
 
 ```bash
