@@ -78,15 +78,17 @@ class DataPath(UPath):
         def _fs_factory(cls, urlpath, protocol, storage_options):
             return _DataFileSystem(**storage_options)
 
-    @property
-    def path(self) -> str:
-        # parsed from the url, because the parser of the chain keeps "data:"
-        # and strips trailing slashes, unless it's fsspec>=2026.6.0's
-        try:
-            (urlpath,) = self._raw_urlpaths
-        except ValueError:
-            return super().path
-        return _strip_data_protocol(str(urlpath))
+    if _FSSPEC_VERSION < (2026, 6, 0):
+
+        @property
+        def path(self) -> str:
+            # fsspec's DataFileSystem keeps "data:" and strips trailing slashes,
+            # so strip the url like fsspec>=2026.6.0 if its class parsed it
+            try:
+                (urlpath,) = self._raw_urlpaths
+            except ValueError:
+                return super().path
+            return _strip_data_protocol(str(urlpath))
 
     @property
     def parts(self) -> Sequence[str]:
