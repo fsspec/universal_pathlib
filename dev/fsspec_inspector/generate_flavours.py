@@ -191,9 +191,11 @@ def _fix_oss_file_system(x: str) -> str:
 
 
 def _fix_xrootd_file_system(x: str) -> str:
+    # urlsplit("root://host//path").path is "//path", client.URL's path is "/path"
     x = re.sub(
         r"return client[.]URL\(path\)[.]path_with_params",
-        "x = urlsplit(path); return (x.path + f'?{x.query}' if x.query else '')",
+        "x = urlsplit(path); "
+        "return (x.path.removeprefix('/') + (f'?{x.query}' if x.query else ''))",
         x,
     )
     x = re.sub(r"client[.]URL\(u\)", "urlsplit(u)", x)
