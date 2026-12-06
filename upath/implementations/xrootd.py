@@ -1,29 +1,17 @@
 from __future__ import annotations
 
-import sys
 from typing import TYPE_CHECKING
 from typing import Any
+from typing import Self
 
 from upath.core import UPath
 from upath.types import UNSET_DEFAULT
 from upath.types import JoinablePathLike
 from upath.types import WritablePathLike
 
-if sys.version_info >= (3, 11):
-    from typing import Self
-else:
-    try:
-        from typing_extensions import Self
-    except ImportError:  # only needed for resolving annotations at runtime
-        pass
-
 if TYPE_CHECKING:
     from typing import Literal
-
-    if sys.version_info >= (3, 11):
-        from typing import Unpack
-    else:
-        from typing_extensions import Unpack
+    from typing import Unpack
 
     from upath._chain import FSSpecChainParser
     from upath.types.storage_options import XRootDStorageOptions
@@ -90,6 +78,8 @@ class XRootDPath(UPath):
         fs.invalidate_cache(fs._parent(path))
 
     def write_bytes(self, data: bytes) -> int:
+        # fsspec-xrootd passes the data to XRootD's File.write(), which doesn't
+        # accept the memoryview that pathlib_abc's write_bytes() writes
         with self.fs.open(self.path, "wb") as f:
             rv = f.write(data)
         return rv
