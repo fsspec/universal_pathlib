@@ -1012,6 +1012,16 @@ class ReadWritePathTests:
         with pytest.raises(NotADirectoryError):
             p.rmdir()
 
+    @pytest.mark.parametrize("method", ["iterdir", "rmdir"])
+    def test_missing_directory_raises_file_not_found(self, method):
+        p = self.path.joinpath("does-not-exist")
+        assert not p.exists()
+        with pytest.raises(FileNotFoundError):
+            if method == "iterdir":
+                _ = list(p.iterdir())
+            else:
+                p.rmdir()
+
     def test_iterdir_no_dir(self):
         p = self.path.joinpath("file1.txt")
         assert p.is_file()

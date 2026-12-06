@@ -1296,6 +1296,8 @@ class UPath(_UPathMixin, WritablePath, ReadablePath):
             # file of the same name (i.e. s3fs), so check again without cache
             fs.invalidate_cache(base_path)
             if not fs.isdir(base_path):
+                if not fs.exists(base_path):
+                    raise FileNotFoundError(str(self))
                 raise NotADirectoryError(str(self))
         name: str
         seen: set[str] = set()
@@ -2016,6 +2018,8 @@ class UPath(_UPathMixin, WritablePath, ReadablePath):
 
         """
         if not self.is_dir():
+            if not self.exists():
+                raise FileNotFoundError(str(self))
             raise NotADirectoryError(str(self))
         if recursive is UNSET_DEFAULT:
             recursive = True
