@@ -329,6 +329,19 @@ class DataFileSystemFlavour(AbstractFileSystemFlavour):
     sep = ''  # type: ignore[assignment]
     altsep = ' '  # type: ignore[assignment]
 
+    @classmethod
+    def _strip_protocol(cls, path):
+        if isinstance(path, list):
+            return [cls._strip_protocol(p) for p in path]
+        path = stringify_path(path)
+        if path.startswith("data://"):
+            path = path[7:]
+        elif path.startswith("data:"):
+            path = path[5:]
+        # Do NOT strip trailing slashes, as they may be meaningful base64 characters
+        # or percent-encoded data content
+        return path
+
 
 class DatabricksFileSystemFlavour(AbstractFileSystemFlavour):
     __orig_class__ = 'fsspec.implementations.dbfs.DatabricksFileSystem'

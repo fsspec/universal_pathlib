@@ -114,9 +114,6 @@ FIX_PROTOCOLS = {
 }
 
 FIX_METHODS = {
-    # DataFileSystem.info() and cat_file() require the "data:" prefix, which
-    # DataFileSystem._strip_protocol() removes since fsspec 2026.9.0
-    "DataFileSystem": [],
     "GCSFileSystem": ["_strip_protocol", "_get_kwargs_from_urls", "_split_path"],
     "SimpleCacheFileSystem": [],
 }
