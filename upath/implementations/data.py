@@ -1,36 +1,62 @@
 from __future__ import annotations
 
-import sys
+import re
 from collections.abc import Iterator
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
+from typing import Self
 from urllib.parse import quote_plus
+
+from fsspec import __version__ as fsspec_version
 
 from upath._protocol import get_upath_protocol
 from upath.core import UnsupportedOperation
 from upath.core import UPath
 from upath.types import JoinablePathLike
 
-if sys.version_info >= (3, 11):
-    from typing import Self
-else:
-    try:
-        from typing_extensions import Self
-    except ImportError:  # only needed for resolving annotations at runtime
-        pass
-
 if TYPE_CHECKING:
     from typing import Literal
-
-    if sys.version_info >= (3, 11):
-        from typing import Unpack
-    else:
-        from typing_extensions import Unpack
+    from typing import Unpack
 
     from upath._chain import FSSpecChainParser
     from upath.types.storage_options import DataStorageOptions
 
 __all__ = ["DataPath"]
+
+# i.e. "2026.9.0.post4+g1a2b3c" -> (2026, 9, 0, 4), sorts after (2026, 9, 0)
+_FSSPEC_VERSION = tuple(
+    int(x) for x in re.findall(r"\d+", fsspec_version.partition("+")[0])
+)
+
+
+def _strip_data_protocol(path: str) -> str:
+    # DataFileSystem._strip_protocol() of fsspec>=2026.6.0 (fsspec#2037)
+    if path.startswith("data://"):
+        return path[7:]
+    return path.removeprefix("data:")
+
+
+if _FSSPEC_VERSION <= (2026, 9, 0):
+    from fsspec.implementations.data import DataFileSystem
+    from fsspec.utils import stringify_path
+
+    class _DataFileSystem(DataFileSystem):
+        if _FSSPEC_VERSION < (2026, 6, 0):
+
+            @classmethod
+            def _strip_protocol(cls, path):
+                # backport of fsspec/filesystem_spec#2037
+                if isinstance(path, list):
+                    return [cls._strip_protocol(p) for p in path]
+                return _strip_data_protocol(stringify_path(path))
+
+        def info(self, path, **kwargs):
+            # backport of fsspec/filesystem_spec#2175
+            path = self._strip_protocol(path)
+            pref, name = path.split(",", 1)
+            data = self.cat_file(path)
+            mime = pref.split(";", 1)[0]
+            return {"name": name, "size": len(data), "type": "file", "mimetype": mime}
 
 
 class DataPath(UPath):
@@ -46,19 +72,37 @@ class DataPath(UPath):
             **storage_options: Unpack[DataStorageOptions],
         ) -> None: ...
 
+    if _FSSPEC_VERSION <= (2026, 9, 0):
+
+        @classmethod
+        def _fs_factory(cls, urlpath, protocol, storage_options):
+            return _DataFileSystem(**storage_options)
+
+    if _FSSPEC_VERSION < (2026, 6, 0):
+
+        @property
+        def path(self) -> str:
+            # fsspec's DataFileSystem keeps "data:" and strips trailing slashes,
+            # so strip the url like fsspec>=2026.6.0 if its class parsed it
+            try:
+                (urlpath,) = self._raw_urlpaths
+            except ValueError:
+                return super().path
+            return _strip_data_protocol(str(urlpath))
+
     @property
     def parts(self) -> Sequence[str]:
         return (self.path,)
 
     def __str__(self) -> str:
-        return self.parser.join(*self._raw_urlpaths)
+        return f"data:{self.path}"
 
     def with_segments(self, *pathsegments: JoinablePathLike) -> Self:
         try:
             (segment,) = pathsegments
         except ValueError:
             raise UnsupportedOperation("join not supported by DataPath")
-        if get_upath_protocol(segment) != "data":
+        if get_upath_protocol(segment) not in {"data", ""}:
             raise ValueError(f"requires a data URI, got: {segment!r}")
         return type(self)(segment, protocol="data", **self.storage_options)
 

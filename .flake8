@@ -23,3 +23,4 @@ exclude =
     .pytest_cache,
     upath/tests/pathlib/_test_support.py,
     upath/tests/pathlib/test_pathlib_3*.py,
+    upath/tests/pathlib/_test_pathlib_*_3*.py,

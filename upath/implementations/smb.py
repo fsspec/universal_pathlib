@@ -1,31 +1,19 @@
 from __future__ import annotations
 
-import sys
 import warnings
 from typing import TYPE_CHECKING
 from typing import Any
+from typing import Self
 
 from upath.core import UPath
 from upath.types import UNSET_DEFAULT
 from upath.types import JoinablePathLike
 from upath.types import WritablePathLike
 
-if sys.version_info >= (3, 11):
-    from typing import Self
-else:
-    try:
-        from typing_extensions import Self
-    except ImportError:  # only needed for resolving annotations at runtime
-        pass
-
 if TYPE_CHECKING:
     from collections.abc import Iterator
     from typing import Literal
-
-    if sys.version_info >= (3, 11):
-        from typing import Unpack
-    else:
-        from typing_extensions import Unpack
+    from typing import Unpack
 
     from upath._chain import FSSpecChainParser
     from upath.types.storage_options import SMBStorageOptions

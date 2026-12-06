@@ -164,7 +164,7 @@ Ready to contribute code? Here's how to set up your development environment.
 
 You'll need:
 
-- **Python 3.9 or higher**
+- **Python 3.11 or higher**
 - **Git** - For version control
 - **nox** - For running tests and other tasks
 
@@ -248,8 +248,19 @@ nox --session=tests-fsspec
 ```
 
 This runs the test suite against a selection of supported fsspec versions. To
-test a single version, run e.g. `nox --session="tests-fsspec(2024.12.0)"`. In
+test a single version, run e.g. `nox --session="tests-fsspec(2026.6.0)"`. In
 CI, these sessions run weekly and on demand via the "fsspec versions" workflow.
+
+### Run Tests on Free-Threaded Python
+
+```bash
+nox --session=tests-3.15t
+```
+
+This runs the test suite on the free-threaded build of Python 3.15, which uv
+installs if it's missing. gcsfs and hf-xet don't provide free-threaded wheels,
+so they aren't installed and the gcs tests are skipped. PyNaCl (required for
+the sftp tests) is built from source, which requires a C compiler.
 
 ### List All Available Sessions
 
@@ -285,7 +296,11 @@ This runs:
 ```bash
 nox --session=type-checking
 nox --session=type-safety
+nox --session=type-narrowing
 ```
+
+The `type-narrowing` session checks `typesafety/check_constructors.py` with mypy,
+pyright and ty, to make sure all of them infer the same types for `UPath(...)`.
 
 !!! tip "Pre-commit Hooks"
     Consider setting up pre-commit hooks to automatically check your code:
@@ -519,6 +534,8 @@ UPath parses URIs without importing the filesystem package, using the `_strip_pr
 ```bash
 nox --session=flavours-codegen
 ```
+
+When dependabot updates `dev/requirements.txt`, the "Post Dependabot Update" workflow regenerates the module and commits it to the pull request. Approve the workflow runs on that commit to test the regenerated flavours.
 
 Protocol specific parsing rules (for example whether the netloc is the anchor of the path, like the bucket in `s3://bucket/key`) are configured in `WrappedFileSystemFlavour.protocol_config` in `upath/_flavour.py`.
 

@@ -1,15 +1,12 @@
 import os
 import pickle
 import stat
-import sys
 import warnings
 from pathlib import Path
 
 import pytest
-from fsspec import __version__ as fsspec_version
 from fsspec import filesystem
 from fsspec import get_filesystem_class
-from packaging.version import Version
 from pathlib_abc import PathParser
 from pathlib_abc import vfspath
 
@@ -99,8 +96,6 @@ class JoinablePathTests:
         assert path.suffixes == [".tar", ".gz"]
 
     def test_with_stem(self):
-        if sys.version_info < (3, 9):
-            pytest.skip("with_stem only available on py3.9+")
         path = self.path / "file.txt"
         path = path.with_stem("document")
         assert path.stem == "document"
@@ -253,6 +248,22 @@ class JoinablePathTests:
             assert not self.path.joinpath("key").path.endswith("/")
             assert not self.path.joinpath("key/").path.endswith("/")
 
+    def test_joinpath_empty_segment(self):
+        # see: docs/concepts/special-paths.md
+        p = self.path.joinpath("folder")
+        if getattr(self.path.parser, "has_meaningful_trailing_slash", False):
+            assert p.joinpath("") == self.path.joinpath("folder/")
+        else:
+            assert p.joinpath("") == p
+        assert p / "" == p.joinpath("")
+
+    def test_joinpath_dotdot_is_lexical(self):
+        # ".." is a regular segment until the path is resolved
+        p = self.path.joinpath("folder", "..")
+        assert p.name == ".."
+        assert p.parent == self.path.joinpath("folder")
+        assert p != self.path
+
     def test_parents_are_absolute(self):
         # this is a cross implementation compatible way to ensure that
         # the path representing the root is absolute
@@ -345,22 +356,12 @@ class ReadablePathTests:
             "*.txt",
             "*",
             "*/",
-            pytest.param(
-                "**/*.txt",
-                marks=(
-                    pytest.mark.xfail(reason="requires fsspec>=2023.9.0")
-                    if Version(fsspec_version) < Version("2023.9.0")
-                    else ()
-                ),
-            ),
+            "**/*.txt",
         ),
     )
     def test_glob(self, pathlib_base, pattern):
         mock_glob = list(self.path.glob(pattern))
         path_glob = list(pathlib_base.glob(pattern))
-        if sys.version_info < (3, 11) and pattern.endswith("/"):
-            # pathlib only matches directories for a trailing separator since 3.11
-            path_glob = [p for p in path_glob if p.is_dir()]
 
         _mock_start = len(self.path.parts)
         mock_glob_normalized = sorted(
@@ -496,9 +497,6 @@ class ReadablePathTests:
     def test_rglob(self, pathlib_base, pattern):
         result = [*self.path.rglob(pattern)]
         expected = [*pathlib_base.rglob(pattern)]
-        if sys.version_info < (3, 11) and pattern.endswith("/"):
-            # pathlib only matches directories for a trailing separator since 3.11
-            expected = [p for p in expected if p.is_dir()]
         assert len(result) == len(expected)
 
     def test_walk(self, local_testdir):

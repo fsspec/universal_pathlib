@@ -122,10 +122,7 @@ class _Registry(MutableMapping[str, "type[upath.UPath]"]):
         _m: MutableMapping[str, str | type[upath.UPath]]
 
     def __init__(self) -> None:
-        if sys.version_info >= (3, 10):
-            eps = entry_points(group=_ENTRY_POINT_GROUP)
-        else:
-            eps = entry_points().get(_ENTRY_POINT_GROUP, [])
+        eps = entry_points(group=_ENTRY_POINT_GROUP)
         self._entries = {ep.name: ep for ep in eps}
         self._m = ChainMap({}, self.known_implementations)  # type: ignore
 
@@ -353,5 +350,6 @@ def get_upath_class(
                 (upath.UPath,),
                 {"__module__": "upath.implementations._experimental"},
             )
-            setattr(upath_experimental, cls_name, cls)
-            return cls
+            # lru_cache doesn't serialize concurrent first calls, so all of them
+            # must return the one class that pickle resolves from the module
+            return vars(upath_experimental).setdefault(cls_name, cls)

@@ -48,9 +48,9 @@ project as a dependency if you want to use it with `s3` and `http` filesystems:
 ```toml
 [project]
 name = "myproject"
-requires-python = ">=3.9"
+requires-python = ">=3.11"
 dependencies = [
-    "universal_pathlib>=0.3.10",
+    "universal_pathlib>=0.3.11",
     "fsspec[s3,http]",
 ]
 ```
@@ -90,7 +90,7 @@ For more examples, see the [example notebook here][example-notebook].
 - `file:` and `local:` Local filesystem
 - `memory:` Ephemeral filesystem in RAM
 - `az:`, `adl:`, `abfs:` and `abfss:` Azure Storage _(requires `adlfs`)_
-- `data:` RFC 2397 style data URLs _(requires `fsspec>=2023.12.2`)_
+- `data:` RFC 2397 style data URLs
 - `ftp:` FTP filesystem
 - `github:` GitHub repository filesystem
 - `hf:` Hugging Face filesystem _(requires `huggingface_hub`)_
@@ -283,99 +283,99 @@ matrix for stdlib pathlib.Path attributes and methods. Methods supported in
 UPath should correctly work for all supported Python versions. If not, we consider
 it a bug.
 
-| Method/Attribute          | py3.9 | py3.10 | py3.11 | py3.12 | py3.13 | py3.14 | py3.15 | UPath |
-|---------------------------|-------|--------|--------|--------|--------|--------|--------|-------|
-| **Pure Paths**            |       |        |        |        |        |        |        |       |
-| _Operators_               |       |        |        |        |        |        |        |       |
-| `__truediv__`             | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| `__rtruediv__`            | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| _Access individual Parts_ |       |        |        |        |        |        |        |       |
-| `parts`                   | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| _Methods and Properties_  |       |        |        |        |        |        |        |       |
-| `parser`                  | ❌    | ❌     | ❌     | ❌     | ✅     | ✅     | ✅     | ✅    |
-| `drive`                   | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| `root`                    | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| `anchor`                  | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| `parents`                 | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| `parent`                  | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| `name`                    | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| `suffix`                  | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| `suffixes`                | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| `stem`                    | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| `as_posix()`              | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| `is_absolute()`           | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| `is_relative_to()`        | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| `is_reserved()`           | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ❌     | ✅    |
-| `joinpath()`              | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| `full_match()`            | ❌    | ❌     | ❌     | ❌     | ✅     | ✅     | ✅     | ✅    |
-| `match()`                 | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| `relative_to()`           | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| `with_name()`             | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| `with_stem()`             | ❌    | ❌     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| `with_suffix()`           | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| `with_segments()`         | ❌    | ❌     | ❌     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| **Concrete Paths**        |       |        |        |        |        |        |        |       |
-| _Parsing URIs_            |       |        |        |        |        |        |        |       |
-| `from_uri()`              | ❌    | ❌     | ❌     | ❌     | ✅     | ✅     | ✅     | ✅    |
-| `as_uri()`                | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| _Expanding Paths_         |       |        |        |        |        |        |        |       |
-| `home()`                  | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| `expanduser()`            | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| `cwd()`                   | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| `absolute()`              | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| `resolve()`               | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| `readlink()`              | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ⚠️    |
-| _Querying File status_    |       |        |        |        |        |        |        |       |
-| `stat()`                  | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| `lstat()`                 | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| `exists()`                | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| `is_file()`               | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| `is_dir()`                | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| `is_symlink()`            | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| `is_junction()`           | ❌    | ❌     | ❌     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| `is_mount()`              | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| `is_socket()`             | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| `is_fifo()`               | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| `is_block_device()`       | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| `is_char_device()`        | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| `samefile()`              | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| `info`                    | ❌    | ❌     | ❌     | ❌     | ❌     | ✅     | ✅     | ✅    |
-| _Reading & Writing Files_ |       |        |        |        |        |        |        |       |
-| `open()`                  | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| `read_text()`             | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| `read_bytes()`            | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| `write_text()`            | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| `write_bytes()`           | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| _Reading Directories_     |       |        |        |        |        |        |        |       |
-| `iterdir()`               | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| `glob()`                  | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| `rglob()`                 | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| `walk()`                  | ❌    | ❌     | ❌     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| _Creating Files & Dirs_   |       |        |        |        |        |        |        |       |
-| `touch()`                 | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| `mkdir()`                 | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| `symlink_to()`            | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ⚠️    |
-| `hardlink_to()`           | ❌    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ⚠️    |
-| _Copying & Moving_        |       |        |        |        |        |        |        |       |
-| `copy()`                  | ❌    | ❌     | ❌     | ❌     | ❌     | ✅     | ✅     | ✅    |
-| `copy_into()`             | ❌    | ❌     | ❌     | ❌     | ❌     | ✅     | ✅     | ✅    |
-| `rename()`                | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| `replace()`               | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ⚠️    |
-| `move()`                  | ❌    | ❌     | ❌     | ❌     | ❌     | ✅     | ✅     | ✅    |
-| `move_into()`             | ❌    | ❌     | ❌     | ❌     | ❌     | ✅     | ✅     | ✅    |
-| `unlink()`                | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| `rmdir()`                 | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
-| _Permission & Owner_      |       |        |        |        |        |        |        |       |
-| `owner()`                 | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ⚠️    |
-| `group()`                 | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ⚠️    |
-| `chmod()`                 | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ⚠️    |
-| `lchmod()`                | ✅    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅     | ⚠️    |
-| **UPath interface**       |       |        |        |        |        |        |        |       |
-| `protocol`                | ❌    | ❌     | ❌     | ❌     | ❌     | ❌     | ❌     | ✅    |
-| `storage_options`         | ❌    | ❌     | ❌     | ❌     | ❌     | ❌     | ❌     | ✅    |
-| `path`                    | ❌    | ❌     | ❌     | ❌     | ❌     | ❌     | ❌     | ✅    |
-| `fs`                      | ❌    | ❌     | ❌     | ❌     | ❌     | ❌     | ❌     | ✅    |
-| `joinuri()`               | ❌    | ❌     | ❌     | ❌     | ❌     | ❌     | ❌     | ✅    |
+| Method/Attribute          | py3.11 | py3.12 | py3.13 | py3.14 | py3.15 | UPath |
+|---------------------------|--------|--------|--------|--------|--------|-------|
+| **Pure Paths**            |        |        |        |        |        |       |
+| _Operators_               |        |        |        |        |        |       |
+| `__truediv__`             | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| `__rtruediv__`            | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| _Access individual Parts_ |        |        |        |        |        |       |
+| `parts`                   | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| _Methods and Properties_  |        |        |        |        |        |       |
+| `parser`                  | ❌     | ❌     | ✅     | ✅     | ✅     | ✅    |
+| `drive`                   | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| `root`                    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| `anchor`                  | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| `parents`                 | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| `parent`                  | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| `name`                    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| `suffix`                  | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| `suffixes`                | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| `stem`                    | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| `as_posix()`              | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| `is_absolute()`           | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| `is_relative_to()`        | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| `is_reserved()`           | ✅     | ✅     | ✅     | ✅     | ❌     | ✅    |
+| `joinpath()`              | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| `full_match()`            | ❌     | ❌     | ✅     | ✅     | ✅     | ✅    |
+| `match()`                 | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| `relative_to()`           | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| `with_name()`             | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| `with_stem()`             | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| `with_suffix()`           | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| `with_segments()`         | ❌     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| **Concrete Paths**        |        |        |        |        |        |       |
+| _Parsing URIs_            |        |        |        |        |        |       |
+| `from_uri()`              | ❌     | ❌     | ✅     | ✅     | ✅     | ✅    |
+| `as_uri()`                | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| _Expanding Paths_         |        |        |        |        |        |       |
+| `home()`                  | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| `expanduser()`            | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| `cwd()`                   | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| `absolute()`              | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| `resolve()`               | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| `readlink()`              | ✅     | ✅     | ✅     | ✅     | ✅     | ⚠️    |
+| _Querying File status_    |        |        |        |        |        |       |
+| `stat()`                  | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| `lstat()`                 | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| `exists()`                | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| `is_file()`               | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| `is_dir()`                | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| `is_symlink()`            | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| `is_junction()`           | ❌     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| `is_mount()`              | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| `is_socket()`             | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| `is_fifo()`               | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| `is_block_device()`       | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| `is_char_device()`        | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| `samefile()`              | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| `info`                    | ❌     | ❌     | ❌     | ✅     | ✅     | ✅    |
+| _Reading & Writing Files_ |        |        |        |        |        |       |
+| `open()`                  | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| `read_text()`             | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| `read_bytes()`            | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| `write_text()`            | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| `write_bytes()`           | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| _Reading Directories_     |        |        |        |        |        |       |
+| `iterdir()`               | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| `glob()`                  | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| `rglob()`                 | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| `walk()`                  | ❌     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| _Creating Files & Dirs_   |        |        |        |        |        |       |
+| `touch()`                 | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| `mkdir()`                 | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| `symlink_to()`            | ✅     | ✅     | ✅     | ✅     | ✅     | ⚠️    |
+| `hardlink_to()`           | ✅     | ✅     | ✅     | ✅     | ✅     | ⚠️    |
+| _Copying & Moving_        |        |        |        |        |        |       |
+| `copy()`                  | ❌     | ❌     | ❌     | ✅     | ✅     | ✅    |
+| `copy_into()`             | ❌     | ❌     | ❌     | ✅     | ✅     | ✅    |
+| `rename()`                | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| `replace()`               | ✅     | ✅     | ✅     | ✅     | ✅     | ⚠️    |
+| `move()`                  | ❌     | ❌     | ❌     | ✅     | ✅     | ✅    |
+| `move_into()`             | ❌     | ❌     | ❌     | ✅     | ✅     | ✅    |
+| `unlink()`                | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| `rmdir()`                 | ✅     | ✅     | ✅     | ✅     | ✅     | ✅    |
+| _Permission & Owner_      |        |        |        |        |        |       |
+| `owner()`                 | ✅     | ✅     | ✅     | ✅     | ✅     | ⚠️    |
+| `group()`                 | ✅     | ✅     | ✅     | ✅     | ✅     | ⚠️    |
+| `chmod()`                 | ✅     | ✅     | ✅     | ✅     | ✅     | ⚠️    |
+| `lchmod()`                | ✅     | ✅     | ✅     | ✅     | ✅     | ⚠️    |
+| **UPath interface**       |        |        |        |        |        |       |
+| `protocol`                | ❌     | ❌     | ❌     | ❌     | ❌     | ✅    |
+| `storage_options`         | ❌     | ❌     | ❌     | ❌     | ❌     | ✅    |
+| `path`                    | ❌     | ❌     | ❌     | ❌     | ❌     | ✅    |
+| `fs`                      | ❌     | ❌     | ❌     | ❌     | ❌     | ✅    |
+| `joinuri()`               | ❌     | ❌     | ❌     | ❌     | ❌     | ✅    |
 
 **Key:**
 - ✅ = Available/Supported

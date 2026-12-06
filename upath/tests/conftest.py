@@ -6,6 +6,7 @@ import sys
 import threading
 import time
 import uuid
+from contextlib import chdir
 from pathlib import Path
 
 import fsspec
@@ -17,7 +18,6 @@ from fsspec.implementations.smb import SMBFileSystem
 from fsspec.registry import _registry
 from fsspec.registry import register_implementation
 from fsspec.utils import stringify_path
-from packaging.version import Version
 
 from .utils import posixify
 
@@ -54,12 +54,8 @@ def windows_working_directory_drive_sync(monkeypatch, tmp_path, tmp_path_factory
     drive_cwd = os.path.splitdrive(cwd_old)[0]
     drive_tmp = os.path.splitdrive(tmp_path)[0]
     if drive_tmp != drive_cwd:
-        cwd_new = tmp_path_factory.mktemp("cwd_on_tmp_drive")
-        os.chdir(cwd_new)
-        try:
+        with chdir(tmp_path_factory.mktemp("cwd_on_tmp_drive")):
             yield
-        finally:
-            os.chdir(cwd_old)
     else:
         yield
 
@@ -234,6 +230,7 @@ os.environ.setdefault("GCSFS_EXPERIMENTAL_ZB_HNS_SUPPORT", "false")
 
 @pytest.fixture(scope="session")
 def docker_gcs():
+    pytest.importorskip("gcsfs")
     if "STORAGE_EMULATOR_HOST" in os.environ:
         # assume using real API or otherwise have a server already set up
         yield os.environ["STORAGE_EMULATOR_HOST"]
@@ -553,10 +550,6 @@ def ssh_fixture(ssh_container, local_testdir, monkeypatch):
     cls = fsspec.get_filesystem_class("ssh")
     if cls.put != fsspec.AbstractFileSystem.put:
         monkeypatch.setattr(cls, "put", fsspec.AbstractFileSystem.put)
-    if Version(fsspec.__version__) < Version("2022.10.0"):
-        from fsspec.callbacks import _DEFAULT_CALLBACK
-
-        monkeypatch.setattr(_DEFAULT_CALLBACK, "relative_update", lambda *args: None)
 
     for _ in range(100):
         try:

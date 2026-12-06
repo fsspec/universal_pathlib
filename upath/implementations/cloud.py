@@ -1,11 +1,12 @@
 from __future__ import annotations
 
-import sys
 from collections.abc import Iterator
 from collections.abc import Sequence
 from typing import Any
 from typing import Literal
+from typing import Self
 from typing import TypeVar
+from typing import Unpack
 from typing import overload
 
 from upath import UnsupportedOperation
@@ -20,16 +21,6 @@ from upath.types.storage_options import AzureStorageOptions
 from upath.types.storage_options import GCSStorageOptions
 from upath.types.storage_options import HfStorageOptions
 from upath.types.storage_options import S3StorageOptions
-
-if sys.version_info >= (3, 11):
-    from typing import Self
-    from typing import Unpack
-else:
-    try:
-        from typing_extensions import Self
-        from typing_extensions import Unpack
-    except ImportError:  # only needed for resolving annotations at runtime
-        pass
 
 _WT = TypeVar("_WT", bound="WritablePath")
 
@@ -125,29 +116,6 @@ class GCSPath(CloudPath):
         )
         if not self.drive and len(self.parts) > 1:
             raise ValueError("non key-like path provided (bucket/container missing)")
-
-    def mkdir(
-        self,
-        mode: int = 0o777,
-        parents: bool = False,
-        exist_ok: bool = False,
-        *,
-        parent_mode: int | None = None,
-    ) -> None:
-        try:
-            super().mkdir(
-                mode=mode, parents=parents, exist_ok=exist_ok, parent_mode=parent_mode
-            )
-        except TypeError as err:
-            if "unexpected keyword argument 'create_parents'" in str(err):
-                self.fs.mkdir(self.path)
-
-    def exists(self, *, follow_symlinks: bool = True) -> bool:
-        # required for gcsfs<2025.5.0, see: https://github.com/fsspec/gcsfs/pull/676
-        path = self.path
-        if len(path) > 1:
-            path = path.removesuffix(self.root)
-        return self.fs.exists(path)
 
 
 class S3Path(CloudPath):

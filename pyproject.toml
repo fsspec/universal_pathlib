@@ -14,15 +14,13 @@ maintainers = [
     {name = "Andreas Poehlmann", email = "andreas@poehlmann.io"},
     {name = "Norman Rzepka"},
 ]
-requires-python = ">=3.9"
+requires-python = ">=3.11"
 dependencies = [
-    "fsspec >=2024.5.0",
+    "fsspec >=2025.12.0",
     "pathlib-abc >=0.5.1,<0.6.0",
 ]
 classifiers = [
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.9",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
@@ -53,10 +51,10 @@ typechecking = [
     "pytest-mypy-plugins >=3.1.2",
 ]
 dev = [
-    "fsspec[adl,http,github,gcs,s3,ssh,smb] >=2024.5.0",
-    "s3fs >=2024.5.0",
-    "gcsfs >=2024.5.0",
-    "adlfs >=2024",
+    "fsspec[adl,http,github,gcs,s3,ssh,smb] >=2025.12.0",
+    "s3fs >=2025.12.0",
+    "gcsfs >=2025.12.0",
+    "adlfs >=2025.8.0",
     "huggingface_hub",
     "webdav4[fsspec]",
     "fsspec-xrootd; sys_platform != 'win32'",  # no xrootd wheels for windows
@@ -67,7 +65,6 @@ dev = [
     # "hadoop-test-cluster",
     # "pyarrow",
     "pyftpdlib",
-    "typing_extensions; python_version<'3.11'",
 ]
 dev-third-party = [
     "pydantic",
@@ -116,6 +113,7 @@ force-exclude = '''
 (
   ^/upath/tests/pathlib/_test_support\.py
   |^/upath/tests/pathlib/test_pathlib_.*\.py
+  |^/upath/tests/pathlib/_test_pathlib_.*\.py
 )
 '''
 

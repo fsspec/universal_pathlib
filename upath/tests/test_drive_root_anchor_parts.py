@@ -18,7 +18,7 @@ DRIVE_ROOT_ANCHOR_TESTS = [
         "",
         "",
         "",
-        ("data:text/plain,A%20brief%20note",),
+        ("text/plain,A%20brief%20note",),
     ),
     # github
     ("github://user:token@repo/abc", "", "", "", ("abc",)),
