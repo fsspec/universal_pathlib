@@ -87,6 +87,9 @@ class FileSystemFlavourBase:
     def _parent(cls, path):
         raise NotImplementedError
 
+    def unstrip_protocol(self, name):
+        raise NotImplementedError
+
     def __init_subclass__(cls: Any, **kwargs):
         if isinstance(cls.protocol, str):
             protocols = (cls.protocol,)
@@ -117,6 +120,12 @@ FIX_METHODS = {
     "GCSFileSystem": ["_strip_protocol", "_get_kwargs_from_urls", "_split_path"],
     "SimpleCacheFileSystem": [],
 }
+
+# The flavours are never instantiated, so their methods are classmethods. These
+# methods are kept as instance methods instead, because they read instance
+# attributes, i.e. XRootDFileSystem.unstrip_protocol() reads `self.hostid`.
+# They have to be called with a stand-in for the filesystem instance as `self`.
+INSTANCE_METHODS = ["unstrip_protocol"]
 
 
 def _fix_abstract_file_system(x: str) -> str:
@@ -188,6 +197,12 @@ def _fix_xrootd_file_system(x: str) -> str:
         x,
     )
     x = re.sub(r"client[.]URL\(u\)", "urlsplit(u)", x)
+    # unstrip_protocol() is called with a stand-in for the instance
+    x = re.sub(
+        r'(prefix = f"\{self[.]protocol\}://\{self[.]hostid\}/")',
+        r"\1  # type: ignore[attr-defined]",
+        x,
+    )
     return re.sub(
         "url.hostid",
         "url.netloc",
@@ -338,6 +353,16 @@ def get_subclass_methods(cls: type) -> list[str]:  # noqa: C901
     else:
         pt = cls_parent is base_parent
 
+    # unstrip protocol
+    up = None
+    base_unstrip_protocol = _get_plain_method(AbstractFileSystem, "unstrip_protocol")
+    try:
+        cls_unstrip_protocol = _get_plain_method(cls, "unstrip_protocol")
+    except AttributeError:
+        errors.append("missing `unstrip_protocol()`")
+    else:
+        up = cls_unstrip_protocol is base_unstrip_protocol
+
     if errors or sp is None or so is None:
         raise AttributeError(" AND ".join(errors))
 
@@ -348,6 +373,8 @@ def get_subclass_methods(cls: type) -> list[str]:  # noqa: C901
         methods.append("_get_kwargs_from_urls")
     if not pt:
         methods.append("_parent")
+    if not up:
+        methods.append("unstrip_protocol")
     return methods
 
 
@@ -376,7 +403,9 @@ def generate_class_source_code(
     s.append("")
     for method in methods:
         src = inspect.getsource(getattr(cls, method))
-        if inspect.isfunction(_get_plain_method(cls, method)):
+        if method not in INSTANCE_METHODS and inspect.isfunction(
+            _get_plain_method(cls, method)
+        ):
             # flavours are never instantiated, i.e. ArrowFSWrapper._parent()
             src = re.sub(
                 r"^( *)def (\w+)\(self\b",
@@ -404,7 +433,7 @@ def create_source() -> str:
     srcs = [
         generate_class_source_code(
             AbstractFileSystem,
-            ["_strip_protocol", "_get_kwargs_from_urls", "_parent"],
+            ["_strip_protocol", "_get_kwargs_from_urls", "_parent", "unstrip_protocol"],
             {},
             ["protocol", "root_marker", "sep"],
             cls_suffix=BASE_CLASS_NAME_SUFFIX,

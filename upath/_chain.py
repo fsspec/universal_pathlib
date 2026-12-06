@@ -295,21 +295,10 @@ class FSSpecChainParser:
         kwargs = {}
         for segment in segments:
             if segment.protocol and segment.path is not None:
-                # FIXME: currently unstrip_protocol is only implemented by
-                #   AbstractFileSystem, LocalFileSystem, and OSSFileSystem
-                #   so to make this work we just implement it ourselves here.
-                #   To do this properly we would need to instantiate the
-                #   filesystem with its storage options and call
-                #   fs.unstrip_protocol(segment.path)
-                if segment.path.startswith(f"{segment.protocol}:/"):
-                    urlpath = segment.path
-                else:
-                    # If "hostid" is specified in the storage options then insert it
-                    # relevant for XRootDPath
-                    if (hostid := segment.storage_options.get("hostid")) is not None:
-                        urlpath = f"{segment.protocol}://{hostid}/{segment.path}"
-                    else:
-                        urlpath = f"{segment.protocol}://{segment.path}"
+                flavour = WrappedFileSystemFlavour.from_protocol(segment.protocol)
+                urlpath = flavour.unstrip_protocol(
+                    segment.path, segment.protocol, segment.storage_options
+                )
             elif segment.protocol:
                 urlpath = segment.protocol
             elif segment.path is not None:

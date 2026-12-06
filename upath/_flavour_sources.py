@@ -77,6 +77,9 @@ class FileSystemFlavourBase:
     def _parent(cls, path):
         raise NotImplementedError
 
+    def unstrip_protocol(self, name):
+        raise NotImplementedError
+
     def __init_subclass__(cls: Any, **kwargs):
         if isinstance(cls.protocol, str):
             protocols = (cls.protocol,)
@@ -135,6 +138,14 @@ class AbstractFileSystemFlavour(FileSystemFlavourBase):
             return cls.root_marker + parent
         else:
             return cls.root_marker
+
+    def unstrip_protocol(self, name: str) -> str:
+        """Format FS-specific path to generic, including protocol"""
+        protos = (self.protocol,) if isinstance(self.protocol, str) else self.protocol
+        for protocol in protos:
+            if name.startswith(f"{protocol}://"):
+                return name
+        return f"{protos[0]}://{name}"
 
 
 class AsyncFileSystemWrapperFlavour(AbstractFileSystemFlavour):
@@ -205,6 +216,11 @@ class AsyncLocalFileSystemFlavour(AbstractFileSystemFlavour):
                     return path_[0] + ":/"
             # More cases may be required here
             return path_
+
+    def unstrip_protocol(self, name):
+        protocol = self.protocol if isinstance(self.protocol, str) else self.protocol[0]
+        name = self._strip_protocol(name)  # normalise for local/win/...
+        return f"{protocol}://{name}"
 
 
 class AzureBlobFileSystemFlavour(AbstractFileSystemFlavour):
@@ -742,6 +758,11 @@ class LocalFileSystemFlavour(AbstractFileSystemFlavour):
             # More cases may be required here
             return path_
 
+    def unstrip_protocol(self, name):
+        protocol = self.protocol if isinstance(self.protocol, str) else self.protocol[0]
+        name = self._strip_protocol(name)  # normalise for local/win/...
+        return f"{protocol}://{name}"
+
 
 class MemFSFlavour(AbstractFileSystemFlavour):
     __orig_class__ = 'morefs.memory.MemFS'
@@ -1019,6 +1040,12 @@ class XRootDFileSystemFlavour(AbstractFileSystemFlavour):
         url = urlsplit(u)
         # The hostid encapsulates user,pass,host,port in one string
         return {"hostid": url.netloc}
+
+    def unstrip_protocol(self, name: str) -> str:
+        prefix = f"{self.protocol}://{self.hostid}/"  # type: ignore[attr-defined]
+        if name.startswith(prefix):
+            return name
+        return prefix + name
 
 
 class ZipFileSystemFlavour(AbstractFileSystemFlavour):

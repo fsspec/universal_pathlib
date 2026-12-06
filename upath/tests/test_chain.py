@@ -1,4 +1,5 @@
 import copy
+import importlib
 import os
 from pathlib import Path
 
@@ -7,6 +8,7 @@ from fsspec.core import url_to_fs
 from fsspec.implementations.memory import MemoryFileSystem
 
 from upath import UPath
+from upath._chain import ChainSegment
 from upath._chain import FSSpecChainParser
 
 
@@ -203,3 +205,40 @@ def test_chain_parser_roundtrip_storage_options():
     )
     rechained, kw = parser.chain(segments)
     assert parser.unchain(rechained, protocol=None, storage_options=kw) == segments
+
+
+@pytest.fixture
+def no_filesystem_imports(monkeypatch):
+    def _import_class(fqp):
+        raise AssertionError(f"must not import {fqp}")
+
+    registry = importlib.import_module("fsspec.registry")
+    monkeypatch.setattr(registry, "_import_class", _import_class)
+
+
+@pytest.mark.parametrize(
+    "segments,expected",
+    [
+        (
+            [ChainSegment("/shared/file.txt", "root", {"hostid": "localhost"})],
+            "root://localhost//shared/file.txt",
+        ),
+        (
+            [
+                ChainSegment("file.txt", "zip", {}),
+                ChainSegment("/shared/a.zip", "root", {"hostid": "localhost"}),
+            ],
+            "zip://file.txt::root://localhost//shared/a.zip",
+        ),
+        (
+            [ChainSegment("/shared/file.txt", "root", {})],
+            "root:///shared/file.txt",
+        ),
+    ],
+    ids=["storage-option", "chained", "missing-storage-option"],
+)
+def test_chain_parser_uses_unstrip_protocol_of_flavour(
+    no_filesystem_imports, segments, expected
+):
+    rechained, _ = FSSpecChainParser().chain(segments)
+    assert rechained == expected

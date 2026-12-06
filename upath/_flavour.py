@@ -7,6 +7,7 @@ import warnings
 from collections.abc import Mapping
 from functools import cache
 from pathlib import PureWindowsPath
+from types import SimpleNamespace
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import TypedDict
@@ -267,6 +268,37 @@ class WrappedFileSystemFlavour(UPathParser):  # (pathlib_abc.FlavourBase)
     def parent(self, path: JoinablePathLike) -> str:
         path = self.stringify_path(path)
         return self._spec._parent(path)
+
+    def unstrip_protocol(
+        self,
+        path: str,
+        protocol: str,
+        storage_options: Mapping[str, Any],
+    ) -> str:
+        """format a path as a urlpath, without instantiating the filesystem"""
+        spec: type[AbstractFileSystem | FileSystemFlavourBase]
+        spec = self._spec if isinstance(self._spec, type) else type(self._spec)
+        # The storage options stand in for the instance attributes, i.e.
+        # `hostid` for xrootd. The protocol is the one of the path, so that
+        # protocol aliases are preserved, i.e. `local://`.
+        fs = SimpleNamespace(
+            **{
+                **storage_options,
+                "protocol": protocol,
+                "_strip_protocol": spec._strip_protocol,
+            }
+        )
+        try:
+            urlpath = spec.unstrip_protocol(fs, path)  # type: ignore[arg-type]
+        except (AttributeError, NotImplementedError):
+            pass  # i.e. a storage option is missing, or AnyProtocolFileSystemFlavour
+        else:
+            # fsspec<2026.4 LocalFileSystem.unstrip_protocol hardcodes `file://`
+            if urlpath.startswith(f"{protocol}:"):
+                return urlpath
+        if path.startswith(f"{protocol}:/"):
+            return path
+        return f"{protocol}://{path}"
 
     # === pathlib_abc.FlavourBase =====================================
 
