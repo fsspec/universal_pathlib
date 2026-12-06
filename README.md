@@ -90,7 +90,7 @@ For more examples, see the [example notebook here][example-notebook].
 - `file:` and `local:` Local filesystem
 - `memory:` Ephemeral filesystem in RAM
 - `az:`, `adl:`, `abfs:` and `abfss:` Azure Storage _(requires `adlfs`)_
-- `data:` RFC 2397 style data URLs _(requires `fsspec>=2023.12.2`)_
+- `data:` RFC 2397 style data URLs
 - `ftp:` FTP filesystem
 - `github:` GitHub repository filesystem
 - `hf:` Hugging Face filesystem _(requires `huggingface_hub`)_

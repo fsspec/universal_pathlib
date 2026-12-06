@@ -63,9 +63,6 @@ def FSSPEC_MIN_VERSION() -> str:
 # since, and the latest release
 FSSPEC_TEST_VERSIONS = [
     FSSPEC_MIN_VERSION,
-    "2024.12.0",
-    "2025.5.1",
-    "2025.12.0",
     "2026.6.0",
     "latest",
 ]

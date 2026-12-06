@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - upath: **BREAKING** drop support for Python 3.9 and 3.10, which reached their end of life, and require Python>=3.11 (#544)
 - upath: remove backports for Python<3.11, `typing_extensions` is no longer needed for resolving type hints at runtime
+- upath: **BREAKING** require `fsspec>=2025.12.0`, released one year ago, and the first fsspec version that requires Python>=3.10. s3fs and gcsfs pin their fsspec version, so they're required in version 2025.12.0 or newer too
 
 ### Fixed
 - upath.registry: return the same fallback class for fsspec protocols without a UPath implementation when it's first looked up from multiple threads at once, so that their paths can be pickled and compared
