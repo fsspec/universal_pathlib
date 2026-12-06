@@ -20,6 +20,7 @@ from typing import Any
 from typing import BinaryIO
 from typing import Literal
 from typing import NoReturn
+from typing import Self
 from typing import TextIO
 from typing import TypeVar
 from typing import overload
@@ -61,14 +62,6 @@ if sys.version_info >= (3, 13):
 else:
     UnsupportedOperation = NotImplementedError
     """Raised when an unsupported operation is called on a path object."""
-
-if sys.version_info >= (3, 11):
-    from typing import Self
-else:
-    try:
-        from typing_extensions import Self
-    except ImportError:  # only needed for resolving annotations at runtime
-        pass
 
 if TYPE_CHECKING:
     from pydantic import GetCoreSchemaHandler
@@ -212,12 +205,6 @@ class _UPathMeta(ABCMeta):
     - support copying UPath instances via UPath(existing_upath)
     - force calling __init__ on instance creation for instances of a non-subclass
     """
-
-    if sys.version_info < (3, 11):
-        # pathlib 3.9 and 3.10 supported `Path[str]` but
-        # did not return a GenericAlias but the class itself?
-        def __getitem__(cls, key):
-            return cls
 
     # hidden from static type checkers: some of them (e.g. ty) use the
     # return type of an annotated metaclass __call__ instead of the

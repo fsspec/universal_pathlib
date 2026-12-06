@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-import sys
+from collections.abc import Callable
 from collections.abc import Iterable
 from collections.abc import Iterator
 from collections.abc import Mapping
@@ -9,9 +9,9 @@ from typing import IO
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import BinaryIO
-from typing import Callable
 from typing import ClassVar
 from typing import Literal
+from typing import Self
 from typing import TextIO
 from typing import TypeVar
 from typing import overload
@@ -37,14 +37,6 @@ from upath.types import StatResultType
 from upath.types import SupportsPathLike
 from upath.types import UPathParser
 from upath.types import WritablePathLike
-
-if sys.version_info >= (3, 11):
-    from typing import Self
-else:
-    try:
-        from typing_extensions import Self
-    except ImportError:  # only needed for resolving annotations at runtime
-        pass
 
 if TYPE_CHECKING:
     from pydantic import GetCoreSchemaHandler
