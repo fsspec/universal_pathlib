@@ -13,7 +13,6 @@ from collections.abc import Sequence
 from copy import copy
 from fnmatch import fnmatchcase
 from pathlib import PurePath
-from types import MappingProxyType
 from typing import IO
 from typing import TYPE_CHECKING
 from typing import Any
@@ -42,6 +41,7 @@ from upath._protocol import _match_rootless_protocol
 from upath._protocol import compatible_protocol
 from upath._protocol import get_upath_protocol
 from upath._stat import UPathStatResult
+from upath._storage_options import StorageOptions
 from upath.registry import _get_implementation_protocols
 from upath.registry import available_implementations
 from upath.registry import get_upath_class
@@ -316,7 +316,7 @@ class _UPathMixin(metaclass=_UPathMeta):
         return self._protocol
 
     @property
-    def storage_options(self) -> Mapping[str, Any]:
+    def storage_options(self) -> StorageOptions:
         """The read-only fsspec storage options for the path.
 
         Note
@@ -334,7 +334,7 @@ class _UPathMixin(metaclass=_UPathMeta):
         True
 
         """
-        return MappingProxyType(self._storage_options)
+        return StorageOptions(self._storage_options, protocol=self._protocol)
 
     @property
     def fs(self) -> AbstractFileSystem:

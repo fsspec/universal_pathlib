@@ -1,12 +1,12 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from types import MappingProxyType
 from typing import TYPE_CHECKING
 from typing import Any
 
 from fsspec import AbstractFileSystem
 
+from upath._storage_options import StorageOptions
 from upath.core import UPath
 from upath.types import JoinablePathLike
 
@@ -50,7 +50,7 @@ class SimpleCachePath(UPath):
         )
 
     @property
-    def storage_options(self) -> Mapping[str, Any]:
+    def storage_options(self) -> StorageOptions:
         so = self._storage_options.copy()
         so.pop("fo", None)
-        return MappingProxyType(so)
+        return StorageOptions(so, protocol=self._protocol)
