@@ -117,29 +117,6 @@ class GCSPath(CloudPath):
         if not self.drive and len(self.parts) > 1:
             raise ValueError("non key-like path provided (bucket/container missing)")
 
-    def mkdir(
-        self,
-        mode: int = 0o777,
-        parents: bool = False,
-        exist_ok: bool = False,
-        *,
-        parent_mode: int | None = None,
-    ) -> None:
-        try:
-            super().mkdir(
-                mode=mode, parents=parents, exist_ok=exist_ok, parent_mode=parent_mode
-            )
-        except TypeError as err:
-            if "unexpected keyword argument 'create_parents'" in str(err):
-                self.fs.mkdir(self.path)
-
-    def exists(self, *, follow_symlinks: bool = True) -> bool:
-        # required for gcsfs<2025.5.0, see: https://github.com/fsspec/gcsfs/pull/676
-        path = self.path
-        if len(path) > 1:
-            path = path.removesuffix(self.root)
-        return self.fs.exists(path)
-
 
 class S3Path(CloudPath):
     __slots__ = ()
