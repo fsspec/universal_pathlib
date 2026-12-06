@@ -1,7 +1,6 @@
 import os
 import pickle
 import stat
-import sys
 import warnings
 from pathlib import Path
 
@@ -99,8 +98,6 @@ class JoinablePathTests:
         assert path.suffixes == [".tar", ".gz"]
 
     def test_with_stem(self):
-        if sys.version_info < (3, 9):
-            pytest.skip("with_stem only available on py3.9+")
         path = self.path / "file.txt"
         path = path.with_stem("document")
         assert path.stem == "document"
@@ -374,9 +371,6 @@ class ReadablePathTests:
     def test_glob(self, pathlib_base, pattern):
         mock_glob = list(self.path.glob(pattern))
         path_glob = list(pathlib_base.glob(pattern))
-        if sys.version_info < (3, 11) and pattern.endswith("/"):
-            # pathlib only matches directories for a trailing separator since 3.11
-            path_glob = [p for p in path_glob if p.is_dir()]
 
         _mock_start = len(self.path.parts)
         mock_glob_normalized = sorted(
@@ -512,9 +506,6 @@ class ReadablePathTests:
     def test_rglob(self, pathlib_base, pattern):
         result = [*self.path.rglob(pattern)]
         expected = [*pathlib_base.rglob(pattern)]
-        if sys.version_info < (3, 11) and pattern.endswith("/"):
-            # pathlib only matches directories for a trailing separator since 3.11
-            expected = [p for p in expected if p.is_dir()]
         assert len(result) == len(expected)
 
     def test_walk(self, local_testdir):

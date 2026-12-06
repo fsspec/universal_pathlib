@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import sys
 import warnings
 from collections import defaultdict
 from collections import deque
@@ -19,12 +18,8 @@ from upath.registry import available_implementations
 from upath.types import UNSET_DEFAULT
 
 if TYPE_CHECKING:
-    if sys.version_info >= (3, 11):
-        from typing import Never
-        from typing import Self
-    else:
-        from typing_extensions import Never
-        from typing_extensions import Self
+    from typing import Never
+    from typing import Self
 
 __all__ = [
     "ChainSegment",

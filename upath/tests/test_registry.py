@@ -1,5 +1,7 @@
 import random
 import string
+import threading
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from fsspec.implementations.local import LocalFileSystem
@@ -144,6 +146,26 @@ def test_get_upath_class_without_implementation(clear_registry):
     ):
         upath_cls = get_upath_class("mock")
     assert issubclass(upath_cls, UPath)
+
+
+@pytest.mark.filterwarnings("ignore:UPath .* filesystem not explicitly implemented")
+def test_get_upath_class_without_implementation_threaded(fake_registered_proto):
+    import upath.implementations._experimental as upath_experimental
+
+    num_threads = 8
+    barrier = threading.Barrier(num_threads)
+
+    def lookup(_):
+        barrier.wait()
+        return get_upath_class(fake_registered_proto)
+
+    with ThreadPoolExecutor(num_threads) as executor:
+        classes = set(executor.map(lookup, range(num_threads)))
+
+    # concurrent first lookups must agree on the class that pickle resolves
+    assert len(classes) == 1
+    (upath_cls,) = classes
+    assert getattr(upath_experimental, upath_cls.__name__) is upath_cls
 
 
 def test_get_upath_class_without_implementation_no_fallback(clear_registry):

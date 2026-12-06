@@ -5,7 +5,7 @@ import posixpath
 import sys
 import warnings
 from collections.abc import Mapping
-from functools import lru_cache
+from functools import cache
 from pathlib import PureWindowsPath
 from typing import TYPE_CHECKING
 from typing import Any
@@ -173,7 +173,7 @@ class WrappedFileSystemFlavour(UPathParser):  # (pathlib_abc.FlavourBase)
             self.root_marker_override = str(root_marker_override)
 
     @classmethod
-    @lru_cache(maxsize=None)
+    @cache
     def from_protocol(
         cls,
         protocol: str,

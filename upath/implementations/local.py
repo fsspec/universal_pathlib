@@ -5,14 +5,15 @@ import pathlib
 import shutil
 import sys
 import warnings
+from collections.abc import Callable
 from collections.abc import Iterator
 from collections.abc import Sequence
 from typing import IO
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import BinaryIO
-from typing import Callable
 from typing import Literal
+from typing import Self
 from typing import TextIO
 from typing import TypeVar
 from typing import overload
@@ -34,25 +35,12 @@ from upath.types import UNSET_DEFAULT
 from upath.types import JoinablePathLike
 from upath.types import PathInfo
 from upath.types import ReadablePath
-from upath.types import ReadablePathLike
-from upath.types import StatResultType
 from upath.types import SupportsPathLike
 from upath.types import WritablePath
 from upath.types import WritablePathLike
 
-if sys.version_info >= (3, 11):
-    from typing import Self
-else:
-    try:
-        from typing_extensions import Self
-    except ImportError:  # only needed for resolving annotations at runtime
-        pass
-
 if TYPE_CHECKING:
-    if sys.version_info >= (3, 11):
-        from typing import Unpack
-    else:
-        from typing_extensions import Unpack
+    from typing import Unpack
 
     from pydantic import GetCoreSchemaHandler
     from pydantic_core.core_schema import CoreSchema
@@ -121,10 +109,6 @@ class _LocalPathInfo(PathInfo):
         return os.path.islink(self._path)
 
 
-def _ends_with_sep(pattern: str) -> bool:
-    return pattern.endswith(os.sep) or bool(os.altsep and pattern.endswith(os.altsep))
-
-
 class LocalPath(_UPathMixin, pathlib.Path):
     __slots__ = (
         "_chain",
@@ -173,7 +157,7 @@ class LocalPath(_UPathMixin, pathlib.Path):
             self._chain = Chain(ChainSegment(str(self), "", storage_options))
             self._chain_parser = chain_parser
 
-    elif sys.version_info >= (3, 10):
+    else:
 
         def __init__(
             self,
@@ -199,24 +183,6 @@ class LocalPath(_UPathMixin, pathlib.Path):
             obj = super()._from_parsed_parts(drv, root, parts)
             obj._chain = Chain(ChainSegment(str(obj), "", {}))
             return obj
-
-    else:
-
-        def __init__(
-            self,
-            *args,
-            protocol: str | None = None,
-            chain_parser: FSSpecChainParser = DEFAULT_CHAIN_PARSER,
-            **storage_options: Any,
-        ) -> None:
-            _warn_protocol_storage_options(type(self), protocol, storage_options)
-            self._drv, self._root, self._parts = self._parse_args(args)  # type: ignore[attr-defined] # noqa: E501
-            self._init()
-            self._chain_parser = chain_parser
-
-        def _init(self, **kwargs: Any) -> None:
-            super()._init(**kwargs)  # type: ignore[misc]
-            self._chain = Chain(ChainSegment(str(self), "", {}))
 
     def __vfspath__(self) -> str:
         return self.__fspath__()
@@ -625,9 +591,6 @@ class LocalPath(_UPathMixin, pathlib.Path):
                     UserWarning,
                     stacklevel=2,
                 )
-            if sys.version_info < (3, 11) and _ends_with_sep(pattern_str):
-                # backport: only match directories for a trailing separator
-                return (p for p in super().glob(pattern_str, **kw) if p.is_dir())
             return super().glob(pattern_str, **kw)
 
         def rglob(  # type: ignore[override]
@@ -659,9 +622,6 @@ class LocalPath(_UPathMixin, pathlib.Path):
                     UserWarning,
                     stacklevel=2,
                 )
-            if sys.version_info < (3, 11) and _ends_with_sep(pattern_str):
-                # backport: only match directories for a trailing separator
-                return (p for p in super().rglob(pattern_str, **kw) if p.is_dir())
             return super().rglob(pattern_str, **kw)
 
         def owner(self, *, follow_symlinks: bool = True) -> str:
@@ -742,68 +702,6 @@ class LocalPath(_UPathMixin, pathlib.Path):
                     stacklevel=2,
                 )
             return super().relative_to(other, *_deprecated)
-
-    if sys.version_info < (3, 10):
-
-        def hardlink_to(self, target: ReadablePathLike) -> None:
-            try:
-                os.link(os.fspath(target), os.fspath(self))  # type: ignore[arg-type]
-            except AttributeError:
-                raise UnsupportedOperation("hardlink operation not supported")
-
-        # let's skip this one as backporting it breaks one pathlib test
-        # @property
-        # def parents(self) -> Sequence[Self]:
-        #     return list(super().parents)
-
-        def stat(  # type: ignore[override]
-            self,
-            *,
-            follow_symlinks: bool = True,
-        ) -> StatResultType:
-            if not follow_symlinks:
-                warnings.warn(
-                    f"{type(self).__name__}.stat() follow_symlinks=False"
-                    " is currently ignored.",
-                    UserWarning,
-                    stacklevel=2,
-                )
-            return super().stat()  # type: ignore[return-value]
-
-        def write_text(
-            self,
-            data: str,
-            encoding: str | None = None,
-            errors: str | None = None,
-            newline: str | None = None,
-        ) -> int:
-            if newline is not None:
-                warnings.warn(
-                    f"{type(self).__name__}.write_text() newline"
-                    " is currently ignored.",
-                    UserWarning,
-                    stacklevel=2,
-                )
-            return super().write_text(
-                data,
-                encoding=encoding,
-                errors=errors,
-            )
-
-        def chmod(
-            self,
-            mode: int,
-            *,
-            follow_symlinks: bool = True,
-        ) -> None:
-            if not follow_symlinks:
-                warnings.warn(
-                    f"{type(self).__name__}.chmod() follow_symlinks=False"
-                    " is currently ignored.",
-                    UserWarning,
-                    stacklevel=2,
-                )
-            return super().chmod(mode)
 
     @classmethod
     def __get_pydantic_core_schema__(

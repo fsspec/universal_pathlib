@@ -17,24 +17,33 @@ nox.options.sessions = "lint", "tests", "type-checking", "type-safety"
 locations = ("upath",)
 running_in_ci = os.environ.get("CI", "") != ""
 
-SUPPORTED_PYTHONS = ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14", "3.15"]
+SUPPORTED_PYTHONS = ["3.11", "3.12", "3.13", "3.14", "3.15"]
 BASE_PYTHON = SUPPORTED_PYTHONS[-3]
 MIN_PYTHON = SUPPORTED_PYTHONS[0]
+# free-threaded builds only run the test suite, they type check like the
+# regular build of the same version
+FREE_THREADED_PYTHONS = ["3.15t"]
+# test dependencies without free-threaded wheels (for them or their own
+# dependencies) are excluded from the resolution on free-threaded builds
+FREE_THREADED_EXCLUDES = [
+    # imports grpcio, which is slow to build, so the gcs tests are skipped
+    "gcsfs",
+    # optional accelerator of huggingface_hub, building it requires Rust
+    "hf-xet",
+]
 
 
 @(lambda f: f())
 def FSSPEC_MIN_VERSION() -> str:
     """Get the minimum fsspec version boundary from pyproject.toml."""
     try:
-        from packaging.requirements import Requirement
+        from tomllib import load as toml_load
 
-        if sys.version_info >= (3, 11):
-            from tomllib import load as toml_load
-        else:
-            from tomli import load as toml_load
+        from packaging.requirements import Requirement
     except ImportError:
         raise RuntimeError(
-            "We rely on nox>=2024.04.15 depending on `packaging` and `tomli/tomllib`."
+            "We rely on nox>=2024.04.15 depending on `packaging` and on"
+            " `tomllib` from the standard library of Python>=3.11."
             " Please report if you see this error."
         )
 
@@ -68,10 +77,15 @@ def coverage_file(session: nox.Session) -> str:
     return f".coverage.{sys.platform}.{name}"
 
 
-@nox.session(python=SUPPORTED_PYTHONS)
+@nox.session(python=[*SUPPORTED_PYTHONS, *FREE_THREADED_PYTHONS])
 def tests(session: nox.Session) -> None:
     """Run the test suite."""
-    session.install(".[tests,dev,dev-third-party]")
+    install_args = []
+    if session.python in FREE_THREADED_PYTHONS:
+        excludes = session.cache_dir / "free-threaded-excludes.txt"
+        excludes.write_text("\n".join(FREE_THREADED_EXCLUDES))
+        install_args += ["--excludes", str(excludes)]
+    session.install(*install_args, ".[tests,dev,dev-third-party]")
     session.run("uv", "pip", "freeze", silent=not running_in_ci)
     session.run(
         "pytest",
@@ -178,9 +192,11 @@ def develop(session: nox.Session) -> None:
 
 @nox.session(name="type-checking", python=BASE_PYTHON)
 def type_checking(session):
-    """Run mypy checks."""
+    """Run mypy checks for all supported python versions."""
     session.install("-e", ".[typechecking]")
-    session.run("python", "-m", "mypy")
+    # mypy only checks the sys.version_info branches of the target version
+    for python_version in SUPPORTED_PYTHONS:
+        session.run("python", "-m", "mypy", "--python-version", python_version)
 
 
 @nox.session(name="type-safety", python=SUPPORTED_PYTHONS)
