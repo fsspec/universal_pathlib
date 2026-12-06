@@ -114,6 +114,9 @@ FIX_PROTOCOLS = {
 }
 
 FIX_METHODS = {
+    # DataFileSystem.info() and cat_file() require the "data:" prefix, which
+    # DataFileSystem._strip_protocol() removes since fsspec 2026.9.0
+    "DataFileSystem": [],
     "GCSFileSystem": ["_strip_protocol", "_get_kwargs_from_urls", "_split_path"],
     "SimpleCacheFileSystem": [],
 }
@@ -249,6 +252,23 @@ def get_fsspec_filesystems_and_protocol_errors() -> (
     return classes, errors
 
 
+def _get_fix(fixes: dict[str, Any], cls: type) -> Any:
+    """return the fix for cls, or the closest base class with a fix
+
+    Implementations subclass other implementations, i.e. gcsfs'
+    ExtendedGcsFileSystem subclasses GCSFileSystem, and inherit the methods
+    the fixes were made for.
+    """
+    for c in cls.__mro__:
+        if c is AbstractFileSystem and cls is not AbstractFileSystem:
+            break
+        try:
+            return fixes[c.__name__]
+        except KeyError:
+            pass
+    raise KeyError(cls.__name__)
+
+
 def _get_plain_method(cls, name):
     for c in cls.__mro__:
         try:
@@ -261,7 +281,7 @@ def _get_plain_method(cls, name):
 
 def get_subclass_methods(cls: type) -> list[str]:  # noqa: C901
     try:
-        return FIX_METHODS[cls.__name__]
+        return _get_fix(FIX_METHODS, cls)
     except KeyError:
         pass
     errors = []
@@ -353,9 +373,20 @@ def generate_class_source_code(
         s.append("    local_file = True")
     s.append("")
     for method in methods:
-        s.append(inspect.getsource(getattr(cls, method)))
+        src = inspect.getsource(getattr(cls, method))
+        if inspect.isfunction(_get_plain_method(cls, method)):
+            # flavours are never instantiated, i.e. ArrowFSWrapper._parent()
+            src = re.sub(
+                r"^( *)def (\w+)\(self\b",
+                r"\1@classmethod\n\1def \2(cls",
+                src,
+                count=1,
+                flags=re.M,
+            )
+            src = re.sub(r"\bself\b", "cls", src)
+        s.append(src)
     try:
-        fix_func = FIX_SOURCE[cls.__name__]
+        fix_func = _get_fix(FIX_SOURCE, cls)
     except KeyError:
         return "\n".join(s)
     else:

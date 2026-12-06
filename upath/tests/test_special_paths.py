@@ -76,7 +76,7 @@ KNOWN_ISSUES = {
     ),
     "absolute-segment-join": (
         "candidate bug: joining a segment with a leading '/' keeps the '/'"
-        " on root_marker='' filesystems (github, webdav, hf, tar)"
+        " on root_marker='' filesystems (github, webdav, hf)"
     ),
     "hdfs-trailing-slash": "candidate bug: hdfs keeps trailing slashes",
     "http-final-dotdot": (
@@ -388,7 +388,7 @@ def test_parts_roundtrip(protocol, pth):
     "protocol",
     _params(
         ROOTED,
-        dict.fromkeys(["github", "webdav", "hf", "tar"], "absolute-segment-join"),
+        dict.fromkeys(["github", "webdav", "hf"], "absolute-segment-join"),
     ),
 )
 def test_join_absolute_segment_restarts_at_root(protocol):

@@ -329,19 +329,6 @@ class DataFileSystemFlavour(AbstractFileSystemFlavour):
     sep = ''  # type: ignore[assignment]
     altsep = ' '  # type: ignore[assignment]
 
-    @classmethod
-    def _strip_protocol(cls, path):
-        if isinstance(path, list):
-            return [cls._strip_protocol(p) for p in path]
-        path = stringify_path(path)
-        if path.startswith("data://"):
-            path = path[7:]
-        elif path.startswith("data:"):
-            path = path[5:]
-        # Do NOT strip trailing slashes, as they may be meaningful base64 characters
-        # or percent-encoded data content
-        return path
-
 
 class DatabricksFileSystemFlavour(AbstractFileSystemFlavour):
     __orig_class__ = 'fsspec.implementations.dbfs.DatabricksFileSystem'
@@ -403,6 +390,54 @@ class ExtendedGcsFileSystemFlavour(AbstractFileSystemFlavour):
         if generation is not None:
             return {"version_aware": True}
         return {}
+
+    @classmethod
+    def _split_path(cls, path, version_aware=False):
+        """
+        Normalise GCS path string into bucket and key.
+
+        Parameters
+        ----------
+        path : string
+            Input path, like `gcs://mybucket/path/to/file`.
+            Path is of the form: '[gs|gcs://]bucket[/key][?querystring][#fragment]'
+
+        GCS allows object generation (object version) to be specified in either
+        the URL fragment or the `generation` query parameter. When provided,
+        the fragment will take priority over the `generation` query parameter.
+
+        Returns
+        -------
+            (bucket, key, generation) tuple
+        """
+        path = cls._strip_protocol(path).lstrip("/")
+        if "/" not in path:
+            return path, "", None
+        bucket, keypart = path.split("/", 1)
+        key = keypart
+        generation = None
+        if version_aware:
+            parts = urlsplit(keypart)
+            try:
+                if parts.fragment:
+                    generation = parts.fragment
+                elif parts.query:
+                    parsed = parse_qs(parts.query)
+                    if "generation" in parsed:
+                        generation = parsed["generation"][0]
+                # Sanity check whether this could be a valid generation ID. If
+                # it is not, assume that # or ? characters are supposed to be
+                # part of the object name.
+                if generation is not None:
+                    int(generation)
+                    key = parts.path
+            except ValueError:
+                generation = None
+        return (
+            bucket,
+            key,
+            generation,
+        )
 
 
 class FTPFileSystemFlavour(AbstractFileSystemFlavour):
@@ -577,11 +612,12 @@ class HadoopFileSystemFlavour(AbstractFileSystemFlavour):
                 out["replication"] = int(queries["replication"][0])
         return out
 
-    def _parent(self, path):
-        if self.root_marker:
+    @classmethod
+    def _parent(cls, path):
+        if cls.root_marker:
             return super()._parent(path)
 
-        path = self._strip_protocol(path).lstrip("/")
+        path = cls._strip_protocol(path).lstrip("/")
         return path.rsplit("/", 1)[0] if "/" in path else ""
 
 
