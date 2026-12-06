@@ -10,14 +10,20 @@ except ImportError:
     __version__ = "not-installed"
 
 if TYPE_CHECKING:
+    from upath._storage_options import StorageOptions
     from upath.core import UnsupportedOperation
     from upath.core import UPath
 
-__all__ = ["UPath", "UnsupportedOperation"]
+__all__ = ["StorageOptions", "UPath", "UnsupportedOperation"]
 
 
 def __getattr__(name):
-    if name == "UPath":
+    if name == "StorageOptions":
+        from upath._storage_options import StorageOptions
+
+        globals()["StorageOptions"] = StorageOptions
+        return StorageOptions
+    elif name == "UPath":
         from upath.core import UPath
 
         globals()["UPath"] = UPath
