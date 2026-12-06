@@ -239,7 +239,7 @@ class AzureBlobFileSystemFlavour(AbstractFileSystemFlavour):
             # While the default protocol is a tuple, a user can override the protocol to be a string.
             # So, this handles the case where the user has overridden the protocol, restricting
             # supported protocols to a single string.
-            protocol_startswith = (f"{cls.protocol}://",)
+            protocol_startswith = (f"{cls.protocol}://",)  # type: ignore[unreachable]
         else:
             protocol_startswith = tuple(f"{proto}://" for proto in cls.protocol)
         if not path.startswith(protocol_startswith):

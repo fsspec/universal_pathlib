@@ -142,6 +142,11 @@ def _fix_azure_blob_file_system(x: str) -> str:
         r"\1  # type: ignore[unreachable]",
         x,
     )
+    x = re.sub(
+        r'(protocol_startswith = \(f"\{cls\.protocol\}://",\))',
+        r"\1  # type: ignore[unreachable]",
+        x,
+    )
     return x
 
 
