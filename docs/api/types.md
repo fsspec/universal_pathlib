@@ -136,6 +136,7 @@ These help ensure correct parameter names and types when configuring different f
         - SFTPStorageOptions
         - SMBStorageOptions
         - WebdavStorageOptions
+        - XRootDStorageOptions
         - ZipStorageOptions
         - TarStorageOptions
 
