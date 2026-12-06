@@ -392,7 +392,7 @@ class XRootDStorageOptions(_AbstractStorageOptions, total=False):
     """Storage options for XRootD filesystem"""
 
     # Connection settings
-    hostid: str  # The remote server to connect to (default from )
+    hostid: str  # The server to connect to: [user[:password]@]host[:port]
     timeout: int  # Connection timeout; 0 means no timeout (default: 0)
 
     # File handle cache settings
