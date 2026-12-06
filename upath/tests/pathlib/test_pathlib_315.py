@@ -1326,7 +1326,6 @@ class PathTest(PurePathTest, unittest.TestCase):
             self.assertIsInstance(f, io.RawIOBase)
             self.assertEqual(f.read().strip(), b"this is file A")
 
-    @pytest.mark.xfail(reason="candidate bug: copy() ignores preserve_metadata, LocalPath._copy_from = UPath._copy_from drops it", strict=False)
     def test_copy_file_preserve_metadata(self):
         base = self.cls(self.base)
         source = base / 'fileA'
@@ -1375,7 +1374,6 @@ class PathTest(PurePathTest, unittest.TestCase):
         self.assertEqual(source.read_text(), real_target.read_text())
 
     @os_helper.skip_unless_xattr
-    @pytest.mark.xfail(reason="candidate bug: copy() ignores preserve_metadata, LocalPath._copy_from = UPath._copy_from drops it", strict=False)
     def test_copy_file_preserve_metadata_xattrs(self):
         base = self.cls(self.base)
         source = base / 'fileA'
@@ -1497,7 +1495,6 @@ class PathTest(PurePathTest, unittest.TestCase):
         self.assertEqual(target2.joinpath('link').readlink(), self.cls('nonexistent'))
 
     @needs_symlinks
-    @pytest.mark.xfail(hasattr(os, "lchmod") or hasattr(os, "lchflags"), reason="candidate bug: copy() ignores preserve_metadata, LocalPath._copy_from = UPath._copy_from drops it", strict=False)
     def test_copy_link_preserve_metadata(self):
         base = self.cls(self.base)
         source = base / 'linkA'
@@ -1566,7 +1563,6 @@ class PathTest(PurePathTest, unittest.TestCase):
         self.assertRaises(PermissionError, source.copy, target)
         self.assertFalse(target.exists())
 
-    @pytest.mark.xfail(reason="candidate bug: copy() ignores preserve_metadata, LocalPath._copy_from = UPath._copy_from drops it", strict=False)
     def test_copy_dir_preserve_metadata(self):
         base = self.cls(self.base)
         source = base / 'dirC'
@@ -1589,7 +1585,6 @@ class PathTest(PurePathTest, unittest.TestCase):
                 self.assertEqual(source_st.st_flags, target_st.st_flags)
 
     @os_helper.skip_unless_xattr
-    @pytest.mark.xfail(reason="candidate bug: copy() ignores preserve_metadata, LocalPath._copy_from = UPath._copy_from drops it", strict=False)
     def test_copy_dir_preserve_metadata_xattrs(self):
         base = self.cls(self.base)
         source = base / 'dirC'
