@@ -248,7 +248,7 @@ nox --session=tests-fsspec
 ```
 
 This runs the test suite against a selection of supported fsspec versions. To
-test a single version, run e.g. `nox --session="tests-fsspec(2024.12.0)"`. In
+test a single version, run e.g. `nox --session="tests-fsspec(2026.6.0)"`. In
 CI, these sessions run weekly and on demand via the "fsspec versions" workflow.
 
 ### Run Tests on Free-Threaded Python

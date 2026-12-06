@@ -13,7 +13,6 @@ from ..utils import OverrideMeta
 from ..utils import only_on_windows
 from ..utils import overrides_base
 from ..utils import skip_on_windows
-from ..utils import xfail_if_version
 
 
 class TestFSSpecLocal(BaseTests, metaclass=OverrideMeta):
@@ -46,7 +45,6 @@ class TestFSSpecLocal(BaseTests, metaclass=OverrideMeta):
         self.path.joinpath("file1.txt").chmod(777)
 
 
-@xfail_if_version("fsspec", lt="2023.10.0", reason="requires fsspec>=2023.10.0")
 class TestRayIOFSSpecLocal(TestFSSpecLocal):
     @pytest.fixture(autouse=True)
     def path(self, local_testdir):

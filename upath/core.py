@@ -96,19 +96,6 @@ __all__ = [
     "UnsupportedOperation",
 ]
 
-_FSSPEC_HAS_WORKING_GLOB = None
-
-
-def _check_fsspec_has_working_glob():
-    global _FSSPEC_HAS_WORKING_GLOB
-    from fsspec.implementations.memory import MemoryFileSystem
-
-    m = type("_M", (MemoryFileSystem,), {"store": {}, "pseudo_dirs": [""]})()
-    m.touch("a.txt")
-    m.touch("f/b.txt")
-    g = _FSSPEC_HAS_WORKING_GLOB = len(m.glob("**/*.txt")) == 2
-    return g
-
 
 def _make_instance(cls, args, kwargs):
     """helper for pickling UPath instances"""
@@ -1870,31 +1857,13 @@ class UPath(_UPathMixin, WritablePath, ReadablePath):
                 UserWarning,
                 stacklevel=2,
             )
-        if _FSSPEC_HAS_WORKING_GLOB is None:
-            _check_fsspec_has_working_glob()
-
         sep = self.parser.sep
         dirs_only = isinstance(pattern, str) and pattern.endswith(sep)
-        if _FSSPEC_HAS_WORKING_GLOB:
-            r_path_pattern = self.joinpath("**", pattern).path
-            base = self.path
-            for name in self._fs_glob(r_path_pattern, dirs_only):
-                name = name.removeprefix(base).removeprefix(sep)
-                yield self.joinpath(name)
-
-        else:
-            path_pattern = self.joinpath(pattern).path
-            r_path_pattern = self.joinpath("**", pattern).path
-            base = self.path
-            seen = set()
-            for p in (path_pattern, r_path_pattern):
-                for name in self._fs_glob(p, dirs_only):
-                    name = name.removeprefix(base).removeprefix(sep)
-                    if name in seen:
-                        continue
-                    else:
-                        seen.add(name)
-                        yield self.joinpath(name)
+        r_path_pattern = self.joinpath("**", pattern).path
+        base = self.path
+        for name in self._fs_glob(r_path_pattern, dirs_only):
+            name = name.removeprefix(base).removeprefix(sep)
+            yield self.joinpath(name)
 
     def owner(self, *, follow_symlinks: bool = True) -> str:
         _raise_unsupported(type(self).__name__, "owner")

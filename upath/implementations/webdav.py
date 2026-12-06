@@ -6,9 +6,6 @@ from typing import TYPE_CHECKING
 from typing import Any
 from urllib.parse import urlsplit
 
-from fsspec.registry import known_implementations
-from fsspec.registry import register_implementation
-
 from upath.core import UPath
 from upath.types import JoinablePathLike
 
@@ -20,12 +17,6 @@ if TYPE_CHECKING:
     from upath.types.storage_options import WebdavStorageOptions
 
 __all__ = ["WebdavPath"]
-
-# webdav was only registered in fsspec>=2022.5.0
-if "webdav" not in known_implementations:
-    import webdav4.fsspec
-
-    register_implementation("webdav", webdav4.fsspec.WebdavFileSystem)
 
 
 class WebdavPath(UPath):
