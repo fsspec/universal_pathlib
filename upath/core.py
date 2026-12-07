@@ -85,6 +85,7 @@ if TYPE_CHECKING:
     from upath.implementations.smb import SMBPath as _SMBPath
     from upath.implementations.tar import TarPath as _TarPath
     from upath.implementations.webdav import WebdavPath as _WebdavPath
+    from upath.implementations.xrootd import XRootDPath as _XRootDPath
     from upath.implementations.zip import ZipPath as _ZipPath
 
     _MT = TypeVar("_MT")
@@ -1009,6 +1010,13 @@ class UPath(_UPathMixin, WritablePath, ReadablePath):
             protocol: Literal["webdav", "webdav+http", "webdav+https"],
             **_: Any,
         ) -> _WebdavPath: ...
+        @overload  # noqa: E301
+        def __new__(
+            cls,
+            *args: JoinablePathLike,
+            protocol: Literal["root"],
+            **_: Any,
+        ) -> _XRootDPath: ...
         @overload  # noqa: E301
         def __new__(
             cls,

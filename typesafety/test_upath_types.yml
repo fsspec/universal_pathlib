@@ -55,6 +55,8 @@
       protocol: tar
     - cls_fqn: upath.implementations.webdav.WebdavPath
       protocol: webdav
+    - cls_fqn: upath.implementations.xrootd.XRootDPath
+      protocol: root
     - cls_fqn: upath.implementations.zip.ZipPath
       protocol: zip
   main: |
@@ -124,6 +126,8 @@
       protocol: tar
     - cls_fqn: upath.implementations.webdav.WebdavPath
       protocol: webdav
+    - cls_fqn: upath.implementations.xrootd.XRootDPath
+      protocol: root
     - cls_fqn: upath.implementations.zip.ZipPath
       protocol: zip
     - cls_fqn: upath.core.UPath
@@ -219,6 +223,10 @@
       cls: WebdavPath
       supported_example_name: base_url
       supported_example_value: '"https://webdav.example.com"'
+    - module: upath.implementations.xrootd
+      cls: XRootDPath
+      supported_example_name: hostid
+      supported_example_value: '"localhost"'
     - module: upath.implementations.zip
       cls: ZipPath
       supported_example_name: compression
@@ -296,6 +304,10 @@
       cls: WebdavPath
       supported_example_name: base_url
       unsupported_example_value: '123'
+    - module: upath.implementations.xrootd
+      cls: XRootDPath
+      supported_example_name: hostid
+      unsupported_example_value: '123'
     - module: upath.implementations.zip
       cls: ZipPath
       supported_example_name: compression
@@ -340,6 +352,8 @@
       cls: TarPath
     - module: upath.implementations.webdav
       cls: WebdavPath
+    - module: upath.implementations.xrootd
+      cls: XRootDPath
     - module: upath.implementations.zip
       cls: ZipPath
   main: |
@@ -401,6 +415,9 @@
     - module: upath.implementations.webdav
       cls: WebdavPath
       td: WebdavStorageOptions
+    - module: upath.implementations.xrootd
+      cls: XRootDPath
+      td: XRootDStorageOptions
     - module: upath.implementations.zip
       cls: ZipPath
       td: ZipStorageOptions

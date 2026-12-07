@@ -31,6 +31,7 @@ from upath.implementations.sftp import SFTPPath
 from upath.implementations.smb import SMBPath
 from upath.implementations.tar import TarPath
 from upath.implementations.webdav import WebdavPath
+from upath.implementations.xrootd import XRootDPath
 from upath.implementations.zip import ZipPath
 from upath.registry import get_upath_class
 
@@ -85,6 +86,7 @@ def check_upath_protocol_literals() -> None:
     assert_type(UPath("a", protocol="webdav"), WebdavPath)
     assert_type(UPath("a", protocol="webdav+http"), WebdavPath)
     assert_type(UPath("a", protocol="webdav+https"), WebdavPath)
+    assert_type(UPath("a", protocol="root"), XRootDPath)
     assert_type(UPath("a", protocol="zip"), ZipPath)
 
 

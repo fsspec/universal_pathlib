@@ -97,6 +97,7 @@ For more examples, see the [example notebook here][example-notebook].
 - `http:` and `https:` HTTP(S)-based filesystem
 - `hdfs:` Hadoop distributed filesystem
 - `gs:` and `gcs:` Google Cloud Storage _(requires `gcsfs`)_
+- `root:` XRootD filesystem _(requires `fsspec-xrootd`)_
 - `s3:` and `s3a:` AWS S3 _(requires `s3fs` to be installed)_
 - `sftp:` and `ssh:` SFTP and SSH filesystems _(requires `paramiko`)_
 - `smb:` SMB filesystems _(requires `smbprotocol`)_

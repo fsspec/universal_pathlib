@@ -585,6 +585,7 @@ Universal Pathlib works with any [fsspec](https://filesystem-spec.readthedocs.io
 | `hdfs://` | Hadoop HDFS | `pyarrow` |
 | `smb://` | SMB/Samba | `smbprotocol` |
 | `webdav://` | WebDAV | `webdav4` |
+| `root://` | XRootD | `fsspec-xrootd` |
 
 You can see all available implementations programmatically:
 

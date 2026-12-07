@@ -30,6 +30,9 @@ FREE_THREADED_EXCLUDES = [
     "gcsfs",
     # optional accelerator of huggingface_hub, building it requires Rust
     "hf-xet",
+    # requires xrootd, which has no free-threaded wheels and needs system
+    # libraries to build, so the xrootd tests are skipped
+    "fsspec-xrootd",
 ]
 
 

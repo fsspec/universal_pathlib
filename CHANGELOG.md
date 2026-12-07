@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - ci: type check `upath` with mypy for all supported Python versions, so that the code paths for Python 3.14 and 3.15 are checked too
 - ci: test on the free-threaded build of Python 3.15, without gcsfs and hf-xet, which lack free-threaded wheels
+- upath.implementations.xrootd: add `XRootDPath` for `root://` urls of XRootD storage systems _(requires `fsspec-xrootd`)_ (#428, #561). It isn't tested on Windows and on the free-threaded build, which xrootd has no wheels for
 
 ### Changed
 - upath: **BREAKING** drop support for Python 3.9 and 3.10, which reached their end of life, and require Python>=3.11 (#544)
@@ -22,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - upath.implementations.data: don't strip trailing slashes from `data:` urls, and parse them the same whether or not fsspec's `DataFileSystem` was imported first
 - upath.registry: return the same fallback class for fsspec protocols without a UPath implementation when it's first looked up from multiple threads at once, so that their paths can be pickled and compared
+- upath._flavour_sources: parse `root://` urls correctly when `fsspec-xrootd` isn't imported, instead of parsing all of them to the root (#561)
 
 ## [0.3.11] - 2026-11-24
 
