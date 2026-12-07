@@ -4,8 +4,10 @@ GitHub file system implementation
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
+from typing import Self
 
 from upath.core import UnsupportedOperation
 from upath.core import UPath
@@ -52,6 +54,13 @@ class GitHubPath(UPath):
             return parts[1:]
         else:
             return parts
+
+    def iterdir(self) -> Iterator[Self]:
+        # GithubFileSystem.ls() returns the file it reaches instead of raising
+        # for paths below a file, so that they look like directories
+        if any(parent.is_file() for parent in self.parents):
+            raise NotADirectoryError(str(self))
+        yield from super().iterdir()
 
     def touch(self, mode: int = 0o666, exist_ok: bool = True) -> None:
         raise UnsupportedOperation

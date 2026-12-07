@@ -64,6 +64,10 @@ class TestProxyFilePath(BaseTests, metaclass=OverrideMeta):
 
 
 class TestProxyPathlibPath(BaseTests, metaclass=OverrideMeta):
+    if sys.platform == "win32":
+        # windows reports ERROR_PATH_NOT_FOUND for paths below a file
+        BELOW_FILE_ERROR = FileNotFoundError
+
     @pytest.fixture(autouse=True)
     def path(self, local_testdir):
         self.path = ProxyUPath(f"{local_testdir}")

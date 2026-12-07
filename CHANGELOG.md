@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - upath.registry: return implementations that are registered after their protocol was looked up, instead of the cached `None` or fallback class (#612)
 - upath.registry: return the new implementation after `register_implementation(..., clobber=True)`, also when the protocol was looked up from another thread during the registration (#613)
 - upath._flavour_sources: parse `root://` urls correctly when `fsspec-xrootd` isn't imported, instead of parsing all of them to the root (#561)
+- upath.core: raise `FileNotFoundError` in `iterdir()` and `rmdir()` for missing paths, and `NotADirectoryError` for paths below a file, like pathlib (#621)
 
 ## [0.3.11] - 2026-11-24
 

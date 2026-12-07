@@ -633,14 +633,14 @@ def mock_hf_api(pathlib_base, monkeypatch, hf_test_repo):  # noqa: C901
                     response=httpx.Response(404, request=...),
                 )
             paths_info = []
-            for path in paths:
+            for path in [paths] if isinstance(paths, str) else paths:
                 if path:
                     path = pathlib_base / path
                     if path.is_file():
                         paths_info.append(
                             huggingface_hub.hf_api.RepoFile(
                                 path=path.relative_to(pathlib_base).as_posix(),
-                                blob_id="blob_id",
+                                oid="oid",
                                 size=path.stat().st_size,
                             )
                         )
@@ -648,7 +648,7 @@ def mock_hf_api(pathlib_base, monkeypatch, hf_test_repo):  # noqa: C901
                         paths_info.append(
                             huggingface_hub.hf_api.RepoFolder(
                                 path=path.relative_to(pathlib_base).as_posix(),
-                                tree_id="tree_id",
+                                oid="oid",
                             )
                         )
             return paths_info
@@ -661,6 +661,11 @@ def mock_hf_api(pathlib_base, monkeypatch, hf_test_repo):  # noqa: C901
                     repo_id, response=httpx.Response(404, request=...)
                 )
             pathlib_dir = pathlib_base / path_in_repo if path_in_repo else pathlib_base
+            if not pathlib_dir.is_dir():
+                # the hub responds with 404 for missing paths and files
+                raise huggingface_hub.errors.RemoteEntryNotFoundError(
+                    path_in_repo, response=httpx.Response(404, request=...)
+                )
             for path in pathlib_dir.rglob("*") if recursive else pathlib_dir.glob("*"):
                 if path.is_file():
                     yield huggingface_hub.hf_api.RepoFile(

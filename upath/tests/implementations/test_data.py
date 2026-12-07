@@ -219,6 +219,18 @@ class TestUPathDataPath(
             super().test_iterdir_trailing_slash()
 
     @overrides_base
+    def test_iterdir_missing(self):
+        # DataPath does not support joins
+        with pytest.raises(UnsupportedOperation):
+            super().test_iterdir_missing("missing")
+
+    @overrides_base
+    def test_iterdir_below_file(self):
+        # DataPath does not support joins
+        with pytest.raises(UnsupportedOperation):
+            super().test_iterdir_below_file("child")
+
+    @overrides_base
     def test_read_bytes(self):
         assert self.path.read_bytes() == b"hello world"
 
