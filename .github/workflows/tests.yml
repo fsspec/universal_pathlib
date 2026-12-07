@@ -148,7 +148,6 @@ jobs:
       run: uvx nox -s lint
 
   build:
-    needs: [tests, lint]
     runs-on: ubuntu-latest
     steps:
     - name: Check out the repository

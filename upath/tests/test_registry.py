@@ -242,7 +242,7 @@ def test_register_implementation_wrong_input():
     assert set(available_implementations()) == IMPLEMENTATIONS
 
 
-@pytest.mark.parametrize("protocol", IMPLEMENTATIONS)
+@pytest.mark.parametrize("protocol", sorted(IMPLEMENTATIONS))
 def test_get_upath_class(protocol):
     upath_cls = get_upath_class("file")
     assert issubclass(upath_cls, UPath)

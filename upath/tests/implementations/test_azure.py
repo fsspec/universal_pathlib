@@ -69,7 +69,9 @@ class TestAzurePath(BaseTests, metaclass=OverrideMeta):
 
 @skip_on_windows
 @pytest.mark.xfail(reason="adlfs returns isdir false")
-def test_copy__object_key_collides_with_dir_prefix(azurite_credentials, tmp_path):
+def test_copy__object_key_collides_with_dir_prefix(
+    azurite_credentials, docker_azurite, tmp_path
+):
     account_name, connection_string = azurite_credentials
     storage_options = {
         "account_name": account_name,
