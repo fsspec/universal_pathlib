@@ -46,7 +46,7 @@ class XRootDPath(UPath):
             mode=mode, parents=parents, exist_ok=exist_ok, parent_mode=parent_mode
         )
 
-    def rmdir(self, recursive: bool = UNSET_DEFAULT) -> None:
+    def rmdir(self, recursive: bool = False) -> None:
         try:
             super().rmdir(recursive=recursive)
         finally:
