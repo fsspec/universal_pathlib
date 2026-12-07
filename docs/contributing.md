@@ -509,7 +509,7 @@ class TestMyProtoPath(BaseTests, metaclass=OverrideMeta):
         assert isinstance(self.path, MyProtoPath)
 ```
 
-- Add fixtures that start a local test server or emulator (e.g. `myproto_server`) to `upath/tests/conftest.py`. Tests should not require internet access. If they do, mark them with `@pytest.mark.network`.
+- Add fixtures that start a local test server or emulator (e.g. `myproto_server`) to `upath/tests/conftest.py`. Tests should not require internet access. If they do, mark them with `@pytest.mark.network`. The nox test sessions run test files in parallel with `pytest-xdist --dist loadfile`, so a server fixture that binds a fixed port or docker container name must only be used by a single test file.
 - For read-only filesystems, compose the test class from `JoinablePathTests`, `ReadablePathTests` and `NonWritablePathTests` instead of `BaseTests`.
 - When a shared test doesn't apply to your filesystem, override it in your test class and decorate it with `@overrides_base` (use `@extends_base` for new tests). Prefer marking known limitations with `pytest.mark.xfail(reason=...)` over removing tests.
 

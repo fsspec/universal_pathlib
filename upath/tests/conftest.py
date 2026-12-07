@@ -155,6 +155,21 @@ def hdfs(htcluster, tmp_path, local_testdir):
     yield host, user, port
 
 
+def python_m_without_fqdn_lookup(module, *args):
+    """Return the command to run `python -m module *args` in a subprocess.
+
+    http.server.HTTPServer.server_bind looks up the fqdn of the bound address
+    before listening, which takes ~35s per lookup on GitHub's macOS runners.
+    """
+    code = (
+        "import runpy, socket, sys;"
+        "socket.getfqdn = lambda name='': name;"
+        "del sys.argv[0];"
+        "runpy.run_module(sys.argv[0], run_name='__main__', alter_sys=True)"
+    )
+    return [sys.executable, "-c", code, module, *args]
+
+
 @pytest.fixture(scope="session")
 def s3_server():
     # writable local S3 system
@@ -177,7 +192,7 @@ def s3_server():
     port = 5555
     endpoint_uri = f"http://127.0.0.1:{port}/"
     proc = subprocess.Popen(
-        [sys.executable, *shlex.split(f"-m moto.server -p {port}")],
+        python_m_without_fqdn_lookup("moto.server", "-p", str(port)),
         stderr=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
     )
@@ -307,7 +322,9 @@ def http_server(tmp_path_factory):
     requests = pytest.importorskip("requests")
     pytest.importorskip("http.server")
     proc = subprocess.Popen(
-        shlex.split(f"{sys.executable} -m http.server --directory {http_tempdir} 18080")
+        python_m_without_fqdn_lookup(
+            "http.server", "--directory", str(http_tempdir), "18080"
+        )
     )
     try:
         url = "http://127.0.0.1:18080/folder"

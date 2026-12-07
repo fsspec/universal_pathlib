@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - upath.implementations.data: **BREAKING** align `DataPath` with fsspec>=2026.6.0: `.path`, `.parts` and `.name` don't include `data:` anymore
 - upath: format the urlpath of `str()` with the filesystem's `unstrip_protocol()`, which is now included in the generated flavours, so that the filesystem is neither imported nor instantiated: its storage options are passed as attributes instead. Paths of filesystems that encode storage options in the url, like xrootd's `hostid`, now keep them in `str()`
 - upath.core: **BREAKING** `rmdir()` doesn't remove non-empty directories unless `recursive=True` is passed, like `pathlib.Path.rmdir()`, as announced by the `FutureWarning` in 0.3.11 (#559)
+- ci: run the tests and typesafety tests in parallel with `pytest-xdist`, and start the http and moto test servers without the reverse DNS lookup that stalls them on macOS (#624)
 
 ### Fixed
 - upath.implementations.data: don't strip trailing slashes from `data:` urls, and parse them the same whether or not fsspec's `DataFileSystem` was imported first

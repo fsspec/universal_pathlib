@@ -71,6 +71,11 @@ FSSPEC_TEST_VERSIONS = [
 ]
 
 
+# run test files in parallel, keeping each file on one worker, because the
+# server fixtures in conftest.py bind fixed ports and docker container names
+XDIST_ARGS = ("-n", "auto", "--dist", "loadfile")
+
+
 def coverage_file(session: nox.Session) -> str:
     """Return a coverage data file name unique per platform and session."""
     name = re.sub(r"[^A-Za-z0-9.]+", "-", session.name).strip("-")
@@ -91,6 +96,7 @@ def tests(session: nox.Session) -> None:
         "pytest",
         "-m",
         "not hdfs",
+        *XDIST_ARGS,
         "--cov",
         "--cov-config=pyproject.toml",
         *session.posargs,
@@ -106,6 +112,7 @@ def tests_minversion(session: nox.Session) -> None:
         "pytest",
         "-m",
         "not hdfs",
+        *XDIST_ARGS,
         "--cov",
         "--cov-config=pyproject.toml",
         *session.posargs,
@@ -132,6 +139,7 @@ def tests_fsspec(session: nox.Session, fsspec: str) -> None:
         "pytest",
         "-m",
         "not hdfs",
+        *XDIST_ARGS,
         "--ignore=upath/tests/implementations/test_github.py",
         *session.posargs,
     )
@@ -208,6 +216,8 @@ def type_safety(session):
         "-m",
         "pytest",
         "-v",
+        "-n",
+        "auto",
         "-p",
         "pytest-mypy-plugins",
         "--mypy-pyproject-toml-file",
