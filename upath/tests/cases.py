@@ -300,6 +300,9 @@ class ReadablePathTests:
     - Copy operations (read source)
     """
 
+    # error for directory operations on a path below a file, ENOTDIR as on posix
+    BELOW_FILE_ERROR: type[OSError] = NotADirectoryError
+
     path: UPath
 
     @pytest.fixture(autouse=True)
@@ -440,6 +443,16 @@ class ReadablePathTests:
         files_noslash = list(self.path.joinpath("folder1").iterdir())
         files_slash = list(self.path.joinpath("folder1/").iterdir())
         assert files_noslash == files_slash
+
+    @pytest.mark.parametrize("name", ["missing", "missing/child"])
+    def test_iterdir_missing(self, name):
+        with pytest.raises(FileNotFoundError):
+            list(self.path.joinpath(name).iterdir())
+
+    @pytest.mark.parametrize("name", ["file1.txt/child", "file1.txt/child/deeper"])
+    def test_iterdir_below_file(self, name):
+        with pytest.raises(self.BELOW_FILE_ERROR):
+            list(self.path.joinpath(name).iterdir())
 
     def test_lstat(self):
         with pytest.warns(UserWarning, match=r"[A-Za-z]+.stat"):
@@ -1017,6 +1030,16 @@ class ReadWritePathTests:
         assert p.is_file()
         with pytest.raises(NotADirectoryError):
             _ = list(p.iterdir())
+
+    @pytest.mark.parametrize("name", ["missing", "missing/child"])
+    def test_rmdir_missing(self, name):
+        with pytest.raises(FileNotFoundError):
+            self.path.joinpath(name).rmdir()
+
+    @pytest.mark.parametrize("name", ["file1.txt/child", "file1.txt/child/deeper"])
+    def test_rmdir_below_file(self, name):
+        with pytest.raises(self.BELOW_FILE_ERROR):
+            self.path.joinpath(name).rmdir()
 
     def test_rmdir_not_empty(self):
         p = self.path.joinpath("folder1")

@@ -1304,7 +1304,7 @@ class UPath(_UPathMixin, WritablePath, ReadablePath):
             # file of the same name (i.e. s3fs), so check again without cache
             fs.invalidate_cache(base_path)
             if not fs.isdir(base_path):
-                raise NotADirectoryError(str(self))
+                raise self._not_a_directory_error()
         name: str
         seen: set[str] = set()
         base_name = base_path.removesuffix(sep)
@@ -1329,6 +1329,18 @@ class UPath(_UPathMixin, WritablePath, ReadablePath):
                 continue
             seen.add(name)
             yield base.with_segments(base_path, name)
+
+    def _not_a_directory_error(self) -> OSError:
+        # the error os.scandir() and os.rmdir() raise for a path that isn't a
+        # directory: ENOTDIR if it or its closest existing ancestor is a file
+        if self.exists():
+            return NotADirectoryError(str(self))
+        for parent in self.parents:
+            if parent.is_dir():
+                break
+            if parent.exists():
+                return NotADirectoryError(str(self))
+        return FileNotFoundError(str(self))
 
     def __open_reader__(self) -> BinaryIO:
         return self.fs.open(self.path, mode="rb")
@@ -2024,7 +2036,7 @@ class UPath(_UPathMixin, WritablePath, ReadablePath):
 
         """
         if not self.is_dir():
-            raise NotADirectoryError(str(self))
+            raise self._not_a_directory_error()
         if recursive is UNSET_DEFAULT:
             recursive = True
             if next(self.iterdir(), None) is not None:

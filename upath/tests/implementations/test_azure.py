@@ -51,7 +51,7 @@ class TestAzurePath(BaseTests, metaclass=OverrideMeta):
         assert not new_dir.exists()
 
         with pytest.raises(NotADirectoryError):
-            (self.path / "a" / "file.txt").rmdir()
+            (self.path / "file1.txt").rmdir()
 
     @extends_base
     def test_broken_mkdir(self):
