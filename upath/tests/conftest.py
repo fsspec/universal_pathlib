@@ -40,12 +40,20 @@ class DummyTestFS(LocalFileSystem):
 
 
 @pytest.fixture(scope="session")
-def clear_registry():
+def mock_filesystem():
     register_implementation("mock", DummyTestFS)
     try:
         yield
     finally:
         _registry.clear()
+
+
+@pytest.fixture
+def clear_registry(mock_filesystem):
+    """register the mock filesystem, and drop the cached UPath class lookups"""
+    from upath.registry import get_upath_class
+
+    get_upath_class.cache_clear()
 
 
 @pytest.fixture(scope="function")
@@ -73,7 +81,7 @@ def clear_fsspec_memory_cache():
 
 
 @pytest.fixture(scope="function")
-def local_testdir(tmp_path, clear_registry):
+def local_testdir(tmp_path, mock_filesystem):
     folder1 = tmp_path.joinpath("folder1")
     folder1.mkdir()
     folder1_files = ["file1.txt", "file2.txt"]

@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - upath.implementations.data: don't strip trailing slashes from `data:` urls, and parse them the same whether or not fsspec's `DataFileSystem` was imported first
 - upath.registry: return the same fallback class for fsspec protocols without a UPath implementation when it's first looked up from multiple threads at once, so that their paths can be pickled and compared
+- upath.registry: return implementations that are registered after their protocol was looked up, instead of the cached `None` or fallback class (#612)
+- upath.registry: return the new implementation after `register_implementation(..., clobber=True)`, also when the protocol was looked up from another thread during the registration (#613)
 - upath._flavour_sources: parse `root://` urls correctly when `fsspec-xrootd` isn't imported, instead of parsing all of them to the root (#561)
 
 ## [0.3.11] - 2026-11-24
