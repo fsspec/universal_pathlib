@@ -652,7 +652,7 @@ class HadoopFileSystemFlavour(AbstractFileSystemFlavour):
 
 class HfFileSystemFlavour(AbstractFileSystemFlavour):
     __orig_class__ = 'huggingface_hub.hf_file_system.HfFileSystem'
-    __orig_version__ = '2.4.0'
+    __orig_version__ = '2.6.0'
     protocol = ('hf',)
     root_marker = ''
     sep = '/'
