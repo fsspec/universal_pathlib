@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from collections.abc import Sequence
 from typing import Any
 from typing import Literal
 from typing import Self
@@ -78,13 +77,6 @@ class CloudPath(UPath):
         ):
             return self_path + self.root
         return self_path
-
-    @property
-    def parts(self) -> Sequence[str]:
-        parts = super().parts
-        if self._relative_base is None and len(parts) == 2 and not parts[1]:
-            return parts[:1]
-        return parts
 
     def mkdir(
         self,

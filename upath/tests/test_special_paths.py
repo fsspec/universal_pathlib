@@ -70,10 +70,6 @@ KNOWN_ISSUES = {
         " and differ from the equivalent joined path"
     ),
     "github-dot": "candidate bug: GitHubPath.path collapses '.' while str() keeps it",
-    "cloud-empty-parts": (
-        "candidate bug: .parts drops empty segments on bucket-anchored"
-        " filesystems that support empty parts (s3, gcs, az, abfs)"
-    ),
     "absolute-segment-join": (
         "candidate bug: joining a segment with a leading '/' keeps the '/'"
         " on root_marker='' filesystems (github, webdav, hf)"
@@ -407,15 +403,67 @@ def test_anchor_is_bucket_or_netloc(protocol):
     assert (root / "a").anchor == root.anchor
 
 
-@pytest.mark.parametrize(
-    "protocol",
-    _params(ANCHORED, dict.fromkeys(["s3", "gcs", "az", "abfs"], "cloud-empty-parts")),
-)
+@pytest.mark.parametrize("protocol", sorted(ANCHORED))
 def test_empty_parts_are_supported(protocol):
     root = _root(protocol)
     p = root / "a//b"
     assert p != root / "a/b"
     assert p.parts == (root.anchor, "a", "", "b")
+    assert p.with_segments(*p.parts) == p
+
+
+@pytest.mark.parametrize(
+    "uri_prefix,anchor",
+    [
+        ("s3://bucket", "bucket/"),
+        ("s3a://bucket", "bucket/"),
+        ("gs://bucket", "bucket/"),
+        ("gcs://bucket", "bucket/"),
+        ("az://container", "container/"),
+        ("abfs://container", "container/"),
+        ("abfss://container", "container/"),
+    ],
+)
+@pytest.mark.parametrize(
+    "suffix,expected_tail",
+    [
+        ("", ()),
+        ("/", ()),
+        ("//", ()),
+        ("/a", ("a",)),
+        ("/a/", ("a",)),
+        ("/a//", ("a",)),
+        ("//b", ("", "b")),
+        ("///b", ("", "", "b")),
+        ("/a//b", ("a", "", "b")),
+        ("/a//b/", ("a", "", "b")),
+        ("/a///b", ("a", "", "", "b")),
+        ("/a//b//c", ("a", "", "b", "", "c")),
+    ],
+)
+def test_cloud_parts_preserve_empty_segments(uri_prefix, anchor, suffix, expected_tail):
+    p = UPath(f"{uri_prefix}{suffix}")
+    assert p.parts == (anchor, *expected_tail)
+    assert p.with_segments(*p.parts) == p
+
+
+@pytest.mark.parametrize(
+    "uri,expected",
+    [
+        ("s3://bucket/a//./b", "s3://bucket/a//b"),
+        ("gs://bucket/a//./b", "gs://bucket/a//b"),
+        ("az://container/a//./b", "az://container/a//b"),
+        ("abfss://container/a//./b", "abfss://container/a//b"),
+        ("s3://bucket/a//../b", "s3://bucket/a/b"),
+        ("simplecache::s3://bucket/a//b", "simplecache::s3://bucket/a//b"),
+    ],
+)
+def test_cloud_empty_parts_resolve_and_chain(uri, expected):
+    p = UPath(uri)
+    if uri.startswith("simplecache::"):
+        assert p.parts == ("bucket/", "a", "", "b")
+    else:
+        assert p.resolve() == UPath(expected)
 
 
 @_xfail("http-final-dotdot")

@@ -211,5 +211,4 @@ anything onto it raises `UnsupportedOperation`.
     - `webdav`: URIs keep a leading `/` in `.path`; `github`: URIs keep a trailing `/` in `.path`.
     - `zip`, `tar`, `hf`: `.parts` starts with `"/"` although the anchor is `""`.
     - `github`, `webdav`, `hf`, `tar`: joining a segment starting with `"/"` keeps the `"/"`.
-    - `s3`, `gcs`, `az`: `.parts` drops empty segments.
     - `hdfs`: trailing slashes are kept.
