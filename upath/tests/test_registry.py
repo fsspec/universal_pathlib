@@ -38,6 +38,8 @@ IMPLEMENTATIONS = {
     "root",
     "s3",
     "s3a",
+    "s3+http",
+    "s3+https",
     "simplecache",
     "sftp",
     "smb",

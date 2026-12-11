@@ -17,6 +17,7 @@ from upath.implementations.cached import SimpleCachePath
 from upath.implementations.cloud import AzurePath
 from upath.implementations.cloud import GCSPath
 from upath.implementations.cloud import HfPath
+from upath.implementations.cloud import S3HttpPath
 from upath.implementations.cloud import S3Path
 from upath.implementations.data import DataPath
 from upath.implementations.ftp import FTPPath
@@ -65,6 +66,8 @@ def check_upath_protocol_literals() -> None:
     assert_type(UPath("a", protocol="gs"), GCSPath)
     assert_type(UPath("a", protocol="s3"), S3Path)
     assert_type(UPath("a", protocol="s3a"), S3Path)
+    assert_type(UPath("a", protocol="s3+http"), S3HttpPath)
+    assert_type(UPath("a", protocol="s3+https"), S3HttpPath)
     assert_type(UPath("a", protocol="az"), AzurePath)
     assert_type(UPath("a", protocol="abfs"), AzurePath)
     assert_type(UPath("a", protocol="abfss"), AzurePath)
@@ -101,5 +104,6 @@ def check_upath_subclasses() -> None:
 def check_get_upath_class() -> None:
     assert_type(get_upath_class("s3"), "type[S3Path]")
     assert_type(get_upath_class("s3")("bucket/key", anon=True), S3Path)
+    assert_type(get_upath_class("s3+https"), "type[S3HttpPath]")
     assert_type(get_upath_class("webdav+https"), "type[WebdavPath]")
     assert_type(get_upath_class("unknown-protocol"), "type[UPath] | None")

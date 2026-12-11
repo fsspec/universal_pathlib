@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - ci: type check `upath` with mypy for all supported Python versions, so that the code paths for Python 3.14 and 3.15 are checked too
 - ci: test on the free-threaded build of Python 3.15, without gcsfs and hf-xet, which lack free-threaded wheels
 - upath.implementations.xrootd: add `XRootDPath` for `root://` urls of XRootD storage systems _(requires `fsspec-xrootd`)_ (#428, #561). It isn't tested on Windows and on the free-threaded build, which xrootd has no wheels for
+- upath.implementations.cloud: support `s3+http://` and `s3+https://` urls with an explicit endpoint, as defined in [url-pipeline](https://github.com/jbms/url-pipeline) (#570)
 
 ### Changed
 - upath: **BREAKING** drop support for Python 3.9 and 3.10, which reached their end of life, and require Python>=3.11 (#544)
@@ -29,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - upath.registry: return the new implementation after `register_implementation(..., clobber=True)`, also when the protocol was looked up from another thread during the registration (#613)
 - upath._flavour_sources: parse `root://` urls correctly when `fsspec-xrootd` isn't imported, instead of parsing all of them to the root (#561)
 - upath.core: raise `FileNotFoundError` in `iterdir()` and `rmdir()` for missing paths, and `NotADirectoryError` for paths below a file, like pathlib (#621)
+- upath.implementations.cloud: fix infinite recursion in `S3Path.copy` for subclasses of `S3Path` (#570)
 
 ## [0.3.11] - 2026-11-24
 
