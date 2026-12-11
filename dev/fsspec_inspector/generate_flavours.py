@@ -212,10 +212,23 @@ def _fix_xrootd_file_system(x: str) -> str:
     )
 
 
+def _fix_hadoop_file_system(x: str) -> str:
+    # strip trailing slashes like AbstractFileSystem._strip_protocol(), so that
+    # "hdfs:///a/" and "hdfs:///a" are the same path. ArrowFSWrapper keeps them,
+    # and fsspec's tests expect info("dir/") to keep the trailing slash.
+    return re.sub(
+        r"(\n\s+)return path\n",
+        r'\1return path.rstrip("/") or cls.root_marker\n',
+        x,
+        count=1,
+    )
+
+
 FIX_SOURCE = {
     "AbstractFileSystem": _fix_abstract_file_system,
     "AzureBlobFileSystem": _fix_azure_blob_file_system,
     "DataFileSystem": _fix_data_file_system,
+    "HadoopFileSystem": _fix_hadoop_file_system,
     "MemFS": _fix_memfs_file_system,
     "MemoryFileSystem": _fix_memory_file_system,
     "OSSFileSystem": _fix_oss_file_system,

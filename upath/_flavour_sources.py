@@ -623,7 +623,7 @@ class HadoopFileSystemFlavour(AbstractFileSystemFlavour):
         if path.startswith("//"):
             # special case for "hdfs://path" (without the triple slash)
             path = path[1:]
-        return path
+        return path.rstrip("/") or cls.root_marker
 
     @staticmethod
     def _get_kwargs_from_urls(path):

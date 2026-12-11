@@ -78,7 +78,6 @@ KNOWN_ISSUES = {
         "candidate bug: joining a segment with a leading '/' keeps the '/'"
         " on root_marker='' filesystems (github, webdav, hf)"
     ),
-    "hdfs-trailing-slash": "candidate bug: hdfs keeps trailing slashes",
     "http-final-dotdot": (
         "candidate bug: a final '..' drops the trailing slash on http(s) paths"
     ),
@@ -243,7 +242,7 @@ def test_str_roundtrip(protocol, make):
         assert UPath(str(p), **p.storage_options) == p
 
 
-@pytest.mark.parametrize("protocol", _params(FSSPEC, {"hdfs": "hdfs-trailing-slash"}))
+@pytest.mark.parametrize("protocol", _params(FSSPEC))
 def test_join_empty_segment(protocol):
     root = _root(protocol)
     assert root / "" == root
@@ -254,7 +253,7 @@ def test_join_empty_segment(protocol):
         assert root / "a" / "" == root / "a"
 
 
-@pytest.mark.parametrize("protocol", _params(FSSPEC, {"hdfs": "hdfs-trailing-slash"}))
+@pytest.mark.parametrize("protocol", _params(FSSPEC))
 def test_trailing_slash(protocol):
     root = _root(protocol)
     if protocol in MEANINGFUL_TRAILING_SLASH:
