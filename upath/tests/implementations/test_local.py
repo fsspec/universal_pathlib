@@ -91,6 +91,17 @@ def test_local_paths_are_pathlike(protocol, path):
     assert isinstance(UPath(path, protocol=protocol), os.PathLike)
 
 
+@pytest.mark.skipif(sys.version_info < (3, 14), reason="requires pathlib.Path.copy")
+def test_local_copy_preserves_mtime(tmp_path):
+    source = UPath(tmp_path) / "source"
+    source.write_text("data")
+    os.utime(source, (1_000_000_000, 1_000_000_000))
+
+    target = source.copy(source.with_name("target"), preserve_metadata=True)
+
+    assert target.stat().st_mtime_ns == source.stat().st_mtime_ns
+
+
 @skip_on_windows
 def test_local_mkdir_parent_mode(tmp_path):
     umask = os.umask(0)

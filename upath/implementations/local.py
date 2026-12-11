@@ -368,10 +368,28 @@ class LocalPath(_UPathMixin, pathlib.Path):
                 return ntpath.isreserved(self)
             return False
 
-    # we need to override pathlib.Path._copy_from to support it as a
-    # WritablePath._copy_from target with support for on_name_collision
-    # Issue: https://github.com/barneygale/pathlib-abc/issues/48
-    _copy_from = UPath._copy_from
+    if sys.version_info >= (3, 14):
+
+        def _copy_from(
+            self,
+            source: ReadablePath | pathlib.Path,
+            follow_symlinks: bool = True,
+            preserve_metadata: bool = False,
+            **kwargs: Any,
+        ) -> None:
+            if isinstance(source, pathlib.Path):
+                super()._copy_from(  # type: ignore[misc]
+                    source, follow_symlinks, preserve_metadata
+                )
+            else:
+                # Remote filesystems can have a file and a directory with the
+                # same name. Keep UPath's on_name_collision handling for them.
+                UPath._copy_from(
+                    self, source, follow_symlinks, **kwargs  # type: ignore[arg-type]
+                )
+
+    else:
+        _copy_from = UPath._copy_from
 
     if sys.version_info < (3, 14):  # noqa: C901
 
