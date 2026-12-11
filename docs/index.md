@@ -126,13 +126,14 @@ if http_path.exists():
 - :fontawesome-solid-folder: `file:` and `local:` Local filesystem
 - :fontawesome-solid-memory: `memory:` Ephemeral filesystem in RAM
 - :fontawesome-brands-microsoft: `az:`, `adl:`, `abfs:` and `abfss:` Azure Storage _(requires `adlfs`)_
-- :fontawesome-solid-database: `data:` RFC 2397 style data URLs _(requires `fsspec>=2023.12.2`)_
+- :fontawesome-solid-database: `data:` RFC 2397 style data URLs
 - :fontawesome-solid-network-wired: `ftp:` FTP filesystem
 - :fontawesome-brands-github: `github:` GitHub repository filesystem
 - :fontawesome-solid-globe: `http:` and `https:` HTTP(S)-based filesystem
 - :fontawesome-solid-server: `hdfs:` Hadoop distributed filesystem
 - :fontawesome-brands-google: `gs:` and `gcs:` Google Cloud Storage _(requires `gcsfs`)_
 - :simple-huggingface: `hf:` Hugging Face Hub _(requires `huggingface_hub`)_
+- :fontawesome-solid-atom: `root:` XRootD filesystem _(requires `fsspec-xrootd`)_
 - :fontawesome-brands-aws: `s3:` and `s3a:` AWS S3 _(requires `s3fs`)_
 - :fontawesome-brands-aws: `s3+http:` and `s3+https:` S3-compatible storage at a custom endpoint _(requires `s3fs`)_
 - :fontawesome-solid-network-wired: `sftp:` and `ssh:` SFTP and SSH filesystems _(requires `paramiko`)_

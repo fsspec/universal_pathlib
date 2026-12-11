@@ -1,44 +1,33 @@
 from __future__ import annotations
 
-import sys
 from collections.abc import Iterator
+from collections.abc import Mapping
 from collections.abc import Sequence
-from typing import TYPE_CHECKING
 from typing import Any
+from typing import Literal
+from typing import Self
+from typing import TypeVar
+from typing import Unpack
 from typing import overload
 from urllib.parse import urlsplit
 
 from fsspec.registry import get_filesystem_class
+from fsspec.spec import AbstractFileSystem
 
 from upath import UnsupportedOperation
 from upath._chain import DEFAULT_CHAIN_PARSER
+from upath._chain import FSSpecChainParser
 from upath._flavour import upath_strip_protocol
 from upath.core import UPath
 from upath.types import JoinablePathLike
 from upath.types import SupportsPathLike
 from upath.types import WritablePath
+from upath.types.storage_options import AzureStorageOptions
+from upath.types.storage_options import GCSStorageOptions
+from upath.types.storage_options import HfStorageOptions
+from upath.types.storage_options import S3StorageOptions
 
-if TYPE_CHECKING:
-    from collections.abc import Mapping
-    from typing import Literal
-    from typing import TypeVar
-
-    if sys.version_info >= (3, 11):
-        from typing import Self
-        from typing import Unpack
-    else:
-        from typing_extensions import Self
-        from typing_extensions import Unpack
-
-    from fsspec import AbstractFileSystem
-
-    from upath._chain import FSSpecChainParser
-    from upath.types.storage_options import AzureStorageOptions
-    from upath.types.storage_options import GCSStorageOptions
-    from upath.types.storage_options import HfStorageOptions
-    from upath.types.storage_options import S3StorageOptions
-
-    _WT = TypeVar("_WT", bound="WritablePath")
+_WT = TypeVar("_WT", bound="WritablePath")
 
 __all__ = [
     "CloudPath",
@@ -104,11 +93,18 @@ class CloudPath(UPath):
         return parts
 
     def mkdir(
-        self, mode: int = 0o777, parents: bool = False, exist_ok: bool = False
+        self,
+        mode: int = 0o777,
+        parents: bool = False,
+        exist_ok: bool = False,
+        *,
+        parent_mode: int | None = None,
     ) -> None:
         if not parents and not exist_ok and self.exists():
             raise FileExistsError(self.path)
-        super().mkdir(mode=mode, parents=parents, exist_ok=exist_ok)
+        super().mkdir(
+            mode=mode, parents=parents, exist_ok=exist_ok, parent_mode=parent_mode
+        )
 
 
 class GCSPath(CloudPath):
@@ -126,22 +122,6 @@ class GCSPath(CloudPath):
         )
         if not self.drive and len(self.parts) > 1:
             raise ValueError("non key-like path provided (bucket/container missing)")
-
-    def mkdir(
-        self, mode: int = 0o777, parents: bool = False, exist_ok: bool = False
-    ) -> None:
-        try:
-            super().mkdir(mode=mode, parents=parents, exist_ok=exist_ok)
-        except TypeError as err:
-            if "unexpected keyword argument 'create_parents'" in str(err):
-                self.fs.mkdir(self.path)
-
-    def exists(self, *, follow_symlinks: bool = True) -> bool:
-        # required for gcsfs<2025.5.0, see: https://github.com/fsspec/gcsfs/pull/676
-        path = self.path
-        if len(path) > 1:
-            path = path.removesuffix(self.root)
-        return self.fs.exists(path)
 
 
 class S3Path(CloudPath):
@@ -302,7 +282,10 @@ class HfPath(CloudPath):
     def iterdir(self) -> Iterator[Self]:
         try:
             yield from super().iterdir()
-        except NotImplementedError:
+        except (NotImplementedError, ValueError):
+            # listing a namespace (e.g. a user's repositories) is unsupported:
+            # older huggingface_hub raises NotImplementedError, newer versions
+            # reject the single-segment repository id with a ValueError
             raise UnsupportedOperation
 
     def touch(self, mode: int = 0o666, exist_ok: bool = True) -> None:
@@ -313,6 +296,8 @@ class HfPath(CloudPath):
         mode: int = 0o777,
         parents: bool = False,
         exist_ok: bool = False,
+        *,
+        parent_mode: int | None = None,
     ) -> None:
         raise UnsupportedOperation
 

@@ -1,23 +1,18 @@
 from __future__ import annotations
 
-import sys
-from types import MappingProxyType
+from collections.abc import Mapping
 from typing import TYPE_CHECKING
+from typing import Any
+
+from fsspec import AbstractFileSystem
 
 from upath.core import UPath
 from upath.types import JoinablePathLike
+from upath.types import StorageOptions
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
-    from typing import Any
     from typing import Literal
-
-    if sys.version_info >= (3, 11):
-        from typing import Unpack
-    else:
-        from typing_extensions import Unpack
-
-    from fsspec import AbstractFileSystem
+    from typing import Unpack
 
     from upath._chain import FSSpecChainParser
     from upath.types.storage_options import SimpleCacheStorageOptions
@@ -55,7 +50,7 @@ class SimpleCachePath(UPath):
         )
 
     @property
-    def storage_options(self) -> Mapping[str, Any]:
+    def storage_options(self) -> StorageOptions:
         so = self._storage_options.copy()
         so.pop("fo", None)
-        return MappingProxyType(so)
+        return StorageOptions(so, protocol=self._protocol)

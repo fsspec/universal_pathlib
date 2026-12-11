@@ -6,6 +6,7 @@ import sys
 import threading
 import time
 import uuid
+from contextlib import chdir
 from pathlib import Path
 
 import fsspec
@@ -17,7 +18,6 @@ from fsspec.implementations.smb import SMBFileSystem
 from fsspec.registry import _registry
 from fsspec.registry import register_implementation
 from fsspec.utils import stringify_path
-from packaging.version import Version
 
 from .utils import posixify
 
@@ -40,12 +40,20 @@ class DummyTestFS(LocalFileSystem):
 
 
 @pytest.fixture(scope="session")
-def clear_registry():
+def mock_filesystem():
     register_implementation("mock", DummyTestFS)
     try:
         yield
     finally:
         _registry.clear()
+
+
+@pytest.fixture
+def clear_registry(mock_filesystem):
+    """register the mock filesystem, and drop the cached UPath class lookups"""
+    from upath.registry import get_upath_class
+
+    get_upath_class.cache_clear()
 
 
 @pytest.fixture(scope="function")
@@ -54,12 +62,8 @@ def windows_working_directory_drive_sync(monkeypatch, tmp_path, tmp_path_factory
     drive_cwd = os.path.splitdrive(cwd_old)[0]
     drive_tmp = os.path.splitdrive(tmp_path)[0]
     if drive_tmp != drive_cwd:
-        cwd_new = tmp_path_factory.mktemp("cwd_on_tmp_drive")
-        os.chdir(cwd_new)
-        try:
+        with chdir(tmp_path_factory.mktemp("cwd_on_tmp_drive")):
             yield
-        finally:
-            os.chdir(cwd_old)
     else:
         yield
 
@@ -77,7 +81,7 @@ def clear_fsspec_memory_cache():
 
 
 @pytest.fixture(scope="function")
-def local_testdir(tmp_path, clear_registry):
+def local_testdir(tmp_path, mock_filesystem):
     folder1 = tmp_path.joinpath("folder1")
     folder1.mkdir()
     folder1_files = ["file1.txt", "file2.txt"]
@@ -151,6 +155,21 @@ def hdfs(htcluster, tmp_path, local_testdir):
     yield host, user, port
 
 
+def python_m_without_fqdn_lookup(module, *args):
+    """Return the command to run `python -m module *args` in a subprocess.
+
+    http.server.HTTPServer.server_bind looks up the fqdn of the bound address
+    before listening, which takes ~35s per lookup on GitHub's macOS runners.
+    """
+    code = (
+        "import runpy, socket, sys;"
+        "socket.getfqdn = lambda name='': name;"
+        "del sys.argv[0];"
+        "runpy.run_module(sys.argv[0], run_name='__main__', alter_sys=True)"
+    )
+    return [sys.executable, "-c", code, module, *args]
+
+
 @pytest.fixture(scope="session")
 def s3_server():
     # writable local S3 system
@@ -173,7 +192,7 @@ def s3_server():
     port = 5555
     endpoint_uri = f"http://127.0.0.1:{port}/"
     proc = subprocess.Popen(
-        [sys.executable, *shlex.split(f"-m moto.server -p {port}")],
+        python_m_without_fqdn_lookup("moto.server", "-p", str(port)),
         stderr=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
     )
@@ -226,8 +245,15 @@ def stop_docker(container):
         subprocess.call(["docker", "rm", "-f", "-v", cid])
 
 
+# recent gcsfs defaults to an experimental filesystem that queries the bucket
+# layout via gRPC before most operations. fake-gcs-server only speaks HTTP, so
+# every lookup stalls until its retries time out. Must be set before importing gcsfs.
+os.environ.setdefault("GCSFS_EXPERIMENTAL_ZB_HNS_SUPPORT", "false")
+
+
 @pytest.fixture(scope="session")
 def docker_gcs():
+    pytest.importorskip("gcsfs")
     if "STORAGE_EMULATOR_HOST" in os.environ:
         # assume using real API or otherwise have a server already set up
         yield os.environ["STORAGE_EMULATOR_HOST"]
@@ -296,7 +322,9 @@ def http_server(tmp_path_factory):
     requests = pytest.importorskip("requests")
     pytest.importorskip("http.server")
     proc = subprocess.Popen(
-        shlex.split(f"{sys.executable} -m http.server --directory {http_tempdir} 18080")
+        python_m_without_fqdn_lookup(
+            "http.server", "--directory", str(http_tempdir), "18080"
+        )
     )
     try:
         url = "http://127.0.0.1:18080/folder"
@@ -364,6 +392,8 @@ def webdav_fixture(local_testdir, webdav_server):
     # switch to new test directory
     fs_provider = app.provider_map["/"]
     fs_provider.root_folder_path = os.path.abspath(local_testdir)
+    # wsgidav>=4.4.0 checks access against the resolved root path
+    fs_provider.root_folder_path_real = os.path.realpath(local_testdir)
     try:
         yield webdav_url
     finally:
@@ -545,10 +575,6 @@ def ssh_fixture(ssh_container, local_testdir, monkeypatch):
     cls = fsspec.get_filesystem_class("ssh")
     if cls.put != fsspec.AbstractFileSystem.put:
         monkeypatch.setattr(cls, "put", fsspec.AbstractFileSystem.put)
-    if Version(fsspec.__version__) < Version("2022.10.0"):
-        from fsspec.callbacks import _DEFAULT_CALLBACK
-
-        monkeypatch.setattr(_DEFAULT_CALLBACK, "relative_update", lambda *args: None)
 
     for _ in range(100):
         try:
@@ -572,7 +598,10 @@ def ssh_fixture(ssh_container, local_testdir, monkeypatch):
     else:
         raise RuntimeError("issue with openssh-container startup")
 
-    fs.put(local_testdir, "/app/testdir", recursive=True)
+    with monkeypatch.context() as m:
+        # fsspec>=2026.3.0 SFTPFileSystem.put_file can't handle directories
+        m.setattr(cls, "put_file", fsspec.AbstractFileSystem.put_file)
+        fs.put(local_testdir, "/app/testdir", recursive=True)
     try:
         yield "ssh://{username}:{password}@{host}:{port}/app/testdir/".format(
             **ssh_container
@@ -621,14 +650,14 @@ def mock_hf_api(pathlib_base, monkeypatch, hf_test_repo):  # noqa: C901
                     response=httpx.Response(404, request=...),
                 )
             paths_info = []
-            for path in paths:
+            for path in [paths] if isinstance(paths, str) else paths:
                 if path:
                     path = pathlib_base / path
                     if path.is_file():
                         paths_info.append(
                             huggingface_hub.hf_api.RepoFile(
                                 path=path.relative_to(pathlib_base).as_posix(),
-                                blob_id="blob_id",
+                                oid="oid",
                                 size=path.stat().st_size,
                             )
                         )
@@ -636,7 +665,7 @@ def mock_hf_api(pathlib_base, monkeypatch, hf_test_repo):  # noqa: C901
                         paths_info.append(
                             huggingface_hub.hf_api.RepoFolder(
                                 path=path.relative_to(pathlib_base).as_posix(),
-                                tree_id="tree_id",
+                                oid="oid",
                             )
                         )
             return paths_info
@@ -649,6 +678,11 @@ def mock_hf_api(pathlib_base, monkeypatch, hf_test_repo):  # noqa: C901
                     repo_id, response=httpx.Response(404, request=...)
                 )
             pathlib_dir = pathlib_base / path_in_repo if path_in_repo else pathlib_base
+            if not pathlib_dir.is_dir():
+                # the hub responds with 404 for missing paths and files
+                raise huggingface_hub.errors.RemoteEntryNotFoundError(
+                    path_in_repo, response=httpx.Response(404, request=...)
+                )
             for path in pathlib_dir.rglob("*") if recursive else pathlib_dir.glob("*"):
                 if path.is_file():
                     yield huggingface_hub.hf_api.RepoFile(
@@ -661,6 +695,11 @@ def mock_hf_api(pathlib_base, monkeypatch, hf_test_repo):  # noqa: C901
                         path=path.relative_to(pathlib_base).as_posix(),
                         oid="oid",
                     )
+
+        def _iter_repo_tree_pages(self, repo_id, path_in_repo=None, **kwargs):
+            # used by HfFileSystem in huggingface_hub>=2.3 instead of list_repo_tree
+            kwargs = {k: v for k, v in kwargs.items() if k == "recursive"}
+            yield list(self.list_repo_tree(repo_id, path_in_repo, **kwargs)), True
 
     hf_file_system.HfFileSystem.clear_instance_cache()
     monkeypatch.setattr(hf_file_system, "HfApi", MockedHfApi)
@@ -742,3 +781,50 @@ def ftp_server(ftp_server_process):
                 del_func(file_path)
             except Exception:
                 pass
+
+
+@pytest.fixture(scope="module")
+def xrootd_server():
+    pytest.importorskip("fsspec_xrootd")
+    if shutil.which("docker") is None:
+        pytest.skip("docker not installed")
+
+    name = "fsspec_test_xrootd"
+    stop_docker(name)
+    user = f" -u {os.getuid()}" if hasattr(os, "getuid") else ""
+    cmd = (
+        "docker run"
+        " -d"
+        f" --name {name}"
+        f"{user}"
+        " -p 1094:1094"
+        " --tmpfs /shared"
+        " ponyisi/xrootd_docker xrootd /shared"
+    )
+    try:
+        subprocess.run(shlex.split(cmd))
+        yield "root://localhost//shared"
+    finally:
+        stop_docker(name)
+
+
+@pytest.fixture
+def xrootd_fixture(local_testdir, xrootd_server):
+    xrootd_url = xrootd_server
+    fs = fsspec.filesystem("root", hostid="localhost")
+    fs.clear_instance_cache()
+    pth_testdir = Path(local_testdir)
+    dirname = pth_testdir.parent
+    # XRootD filesystem does not support put() so copy files the hard way
+    for pth_tup in os.walk(local_testdir):
+        tdir = xrootd_url + "/" + str(Path(pth_tup[0]).relative_to(dirname))
+        fs.mkdir("/shared/" + str(Path(pth_tup[0]).relative_to(dirname)))
+        for fpath in pth_tup[2]:
+            with (Path(pth_tup[0]) / fpath).open("rb") as infile:
+                with fsspec.open(tdir + "/" + fpath, mode="wb") as outfile:
+                    outfile.write(infile.read())
+
+    try:
+        yield xrootd_url + "/" + Path(local_testdir).name
+    finally:
+        fs.rm("/shared/" + Path(local_testdir).name, recursive=True)

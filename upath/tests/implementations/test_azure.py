@@ -47,11 +47,11 @@ class TestAzurePath(BaseTests, metaclass=OverrideMeta):
         path = new_dir / "test.txt"
         path.write_text("hello")
         assert path.exists()
-        new_dir.rmdir()
+        new_dir.rmdir(recursive=True)
         assert not new_dir.exists()
 
         with pytest.raises(NotADirectoryError):
-            (self.path / "a" / "file.txt").rmdir()
+            (self.path / "file1.txt").rmdir()
 
     @extends_base
     def test_broken_mkdir(self):
@@ -60,7 +60,7 @@ class TestAzurePath(BaseTests, metaclass=OverrideMeta):
             **self.storage_options,
         )
         if path.exists():
-            path.rmdir()
+            path.rmdir(recursive=True)
         path.mkdir(parents=True, exist_ok=False)
 
         (path / "file").write_text("foo")
@@ -69,7 +69,9 @@ class TestAzurePath(BaseTests, metaclass=OverrideMeta):
 
 @skip_on_windows
 @pytest.mark.xfail(reason="adlfs returns isdir false")
-def test_copy__object_key_collides_with_dir_prefix(azurite_credentials, tmp_path):
+def test_copy__object_key_collides_with_dir_prefix(
+    azurite_credentials, docker_azurite, tmp_path
+):
     account_name, connection_string = azurite_credentials
     storage_options = {
         "account_name": account_name,

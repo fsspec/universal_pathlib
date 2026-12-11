@@ -5,14 +5,20 @@ import pathlib
 import shutil
 import sys
 import warnings
+from collections.abc import Callable
 from collections.abc import Iterator
 from collections.abc import Sequence
+from typing import IO
 from typing import TYPE_CHECKING
 from typing import Any
-from typing import Callable
+from typing import BinaryIO
 from typing import Literal
+from typing import Self
+from typing import TextIO
+from typing import TypeVar
 from typing import overload
 from urllib.parse import SplitResult
+from urllib.parse import unquote_to_bytes
 
 from fsspec import AbstractFileSystem
 
@@ -29,31 +35,19 @@ from upath.types import UNSET_DEFAULT
 from upath.types import JoinablePathLike
 from upath.types import PathInfo
 from upath.types import ReadablePath
-from upath.types import ReadablePathLike
-from upath.types import StatResultType
 from upath.types import SupportsPathLike
 from upath.types import WritablePath
 from upath.types import WritablePathLike
 
 if TYPE_CHECKING:
-    from typing import IO
-    from typing import BinaryIO
-    from typing import TextIO
-    from typing import TypeVar
-
-    if sys.version_info >= (3, 11):
-        from typing import Self
-        from typing import Unpack
-    else:
-        from typing_extensions import Self
-        from typing_extensions import Unpack
+    from typing import Unpack
 
     from pydantic import GetCoreSchemaHandler
     from pydantic_core.core_schema import CoreSchema
 
     from upath.types.storage_options import FileStorageOptions
 
-    _WT = TypeVar("_WT", bound="WritablePath")
+_WT = TypeVar("_WT", bound="WritablePath")
 
 __all__ = [
     "LocalPath",
@@ -61,23 +55,6 @@ __all__ = [
     "WindowsUPath",
     "FilePath",
 ]
-
-
-_LISTDIR_WORKS_ON_FILES: bool | None = None
-
-
-def _check_listdir_works_on_files() -> bool:
-    global _LISTDIR_WORKS_ON_FILES
-    from fsspec.implementations.local import LocalFileSystem
-
-    fs = LocalFileSystem()
-    try:
-        fs.ls(__file__)
-    except NotADirectoryError:
-        _LISTDIR_WORKS_ON_FILES = w = False
-    else:
-        _LISTDIR_WORKS_ON_FILES = w = True
-    return w
 
 
 def _warn_protocol_storage_options(
@@ -163,7 +140,7 @@ class LocalPath(_UPathMixin, pathlib.Path):
             self._chain = Chain(ChainSegment(str(self), "", storage_options))
             self._chain_parser = chain_parser
 
-    elif sys.version_info >= (3, 10):
+    else:
 
         def __init__(
             self,
@@ -189,24 +166,6 @@ class LocalPath(_UPathMixin, pathlib.Path):
             obj = super()._from_parsed_parts(drv, root, parts)
             obj._chain = Chain(ChainSegment(str(obj), "", {}))
             return obj
-
-    else:
-
-        def __init__(
-            self,
-            *args,
-            protocol: str | None = None,
-            chain_parser: FSSpecChainParser = DEFAULT_CHAIN_PARSER,
-            **storage_options: Any,
-        ) -> None:
-            _warn_protocol_storage_options(type(self), protocol, storage_options)
-            self._drv, self._root, self._parts = self._parse_args(args)  # type: ignore[attr-defined] # noqa: E501
-            self._init()
-            self._chain_parser = chain_parser
-
-        def _init(self, **kwargs: Any) -> None:
-            super()._init(**kwargs)  # type: ignore[misc]
-            self._chain = Chain(ChainSegment(str(self), "", {}))
 
     def __vfspath__(self) -> str:
         return self.__fspath__()
@@ -361,11 +320,53 @@ class LocalPath(_UPathMixin, pathlib.Path):
             **fsspec_kwargs,
         )
 
-    def rmdir(self, recursive: bool = UNSET_DEFAULT) -> None:
-        if recursive is UNSET_DEFAULT or not recursive:
+    def rmdir(self, recursive: bool = False) -> None:
+        if not recursive:
             return super().rmdir()
         else:
             shutil.rmtree(self)
+
+    if sys.version_info < (3, 15):
+
+        def mkdir(
+            self,
+            mode: int = 0o777,
+            parents: bool = False,
+            exist_ok: bool = False,
+            *,
+            parent_mode: int | None = None,
+        ) -> None:
+            if parent_mode is None:
+                return super().mkdir(mode, parents, exist_ok)
+            # backport of the parent_mode argument added in python 3.15
+            try:
+                super().mkdir(mode, parents=False, exist_ok=exist_ok)
+            except FileNotFoundError:
+                if not parents or self.parent == self:
+                    raise
+                self.parent.mkdir(
+                    mode=parent_mode,
+                    parents=True,
+                    exist_ok=True,
+                    parent_mode=parent_mode,
+                )
+                super().mkdir(mode, parents=False, exist_ok=exist_ok)
+
+    else:
+
+        def is_reserved(self) -> bool:
+            # pathlib.PurePath.is_reserved() was removed in python 3.15
+            warnings.warn(
+                f"{type(self).__name__}.is_reserved() is deprecated. Use"
+                " os.path.isreserved() to detect reserved paths on Windows.",
+                DeprecationWarning,
+                stacklevel=2,
+            )
+            if os.name == "nt":
+                import ntpath
+
+                return ntpath.isreserved(self)
+            return False
 
     # we need to override pathlib.Path._copy_from to support it as a
     # WritablePath._copy_from target with support for on_name_collision
@@ -485,7 +486,26 @@ class LocalPath(_UPathMixin, pathlib.Path):
 
         @classmethod
         def from_uri(cls, uri: str, **storage_options: Any) -> Self:
-            return UPath(uri, **storage_options)  # type: ignore[return-value]
+            # backport of pathlib.Path.from_uri from python 3.13
+            if not uri.startswith("file:"):
+                raise ValueError(f"URI does not start with 'file:': {uri!r}")
+            path = uri[5:]
+            if path[:3] == "///":
+                # Remove empty authority
+                path = path[2:]
+            elif path[:12] == "//localhost/":
+                # Remove 'localhost' authority
+                path = path[11:]
+            if path[:3] == "///" or (path[:1] == "/" and path[2:3] in ":|"):
+                # Remove slash before DOS device/UNC path
+                path = path[1:]
+            if path[1:2] == "|":
+                # Replace bar with colon in DOS drive
+                path = path[:1] + ":" + path[2:]
+            pth = cls(os.fsdecode(unquote_to_bytes(path)), **storage_options)
+            if not pth.is_absolute():
+                raise ValueError(f"URI is not absolute: {uri!r}")
+            return pth
 
         def is_dir(self, *, follow_symlinks: bool = True) -> bool:
             if not follow_symlinks:
@@ -666,68 +686,6 @@ class LocalPath(_UPathMixin, pathlib.Path):
                 )
             return super().relative_to(other, *_deprecated)
 
-    if sys.version_info < (3, 10):
-
-        def hardlink_to(self, target: ReadablePathLike) -> None:
-            try:
-                os.link(os.fspath(target), os.fspath(self))  # type: ignore[arg-type]
-            except AttributeError:
-                raise UnsupportedOperation("hardlink operation not supported")
-
-        # let's skip this one as backporting it breaks one pathlib test
-        # @property
-        # def parents(self) -> Sequence[Self]:
-        #     return list(super().parents)
-
-        def stat(  # type: ignore[override]
-            self,
-            *,
-            follow_symlinks: bool = True,
-        ) -> StatResultType:
-            if not follow_symlinks:
-                warnings.warn(
-                    f"{type(self).__name__}.stat() follow_symlinks=False"
-                    " is currently ignored.",
-                    UserWarning,
-                    stacklevel=2,
-                )
-            return super().stat()  # type: ignore[return-value]
-
-        def write_text(
-            self,
-            data: str,
-            encoding: str | None = None,
-            errors: str | None = None,
-            newline: str | None = None,
-        ) -> int:
-            if newline is not None:
-                warnings.warn(
-                    f"{type(self).__name__}.write_text() newline"
-                    " is currently ignored.",
-                    UserWarning,
-                    stacklevel=2,
-                )
-            return super().write_text(
-                data,
-                encoding=encoding,
-                errors=errors,
-            )
-
-        def chmod(
-            self,
-            mode: int,
-            *,
-            follow_symlinks: bool = True,
-        ) -> None:
-            if not follow_symlinks:
-                warnings.warn(
-                    f"{type(self).__name__}.chmod() follow_symlinks=False"
-                    " is currently ignored.",
-                    UserWarning,
-                    stacklevel=2,
-                )
-            return super().chmod(mode)
-
     @classmethod
     def __get_pydantic_core_schema__(
         cls, source_type: Any, handler: GetCoreSchemaHandler
@@ -804,13 +762,6 @@ class FilePath(UPath):
     def __fspath__(self) -> str:
         return self.path
 
-    def iterdir(self) -> Iterator[Self]:
-        if _LISTDIR_WORKS_ON_FILES is None:
-            _check_listdir_works_on_files()
-        elif _LISTDIR_WORKS_ON_FILES and self.is_file():
-            raise NotADirectoryError(f"{self}")
-        return super().iterdir()
-
     @property
     def _url(self) -> SplitResult:
         return SplitResult._make((self.protocol, "", self.path, "", ""))
@@ -830,6 +781,10 @@ class FilePath(UPath):
         follow_symlinks: bool = True,
     ) -> None:
         return os.chmod(self.path, mode, follow_symlinks=follow_symlinks)
+
+    def _rmdir_empty(self) -> None:
+        # os.rmdir atomically refuses to remove non-empty directories
+        self.fs.rmdir(self.path)
 
 
 LocalPath.register(FilePath)

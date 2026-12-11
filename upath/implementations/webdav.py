@@ -1,36 +1,22 @@
 from __future__ import annotations
 
-import sys
 from collections.abc import Mapping
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 from typing import Any
 from urllib.parse import urlsplit
 
-from fsspec.registry import known_implementations
-from fsspec.registry import register_implementation
-
 from upath.core import UPath
 from upath.types import JoinablePathLike
 
 if TYPE_CHECKING:
     from typing import Literal
-
-    if sys.version_info >= (3, 11):
-        from typing import Unpack
-    else:
-        from typing_extensions import Unpack
+    from typing import Unpack
 
     from upath._chain import FSSpecChainParser
     from upath.types.storage_options import WebdavStorageOptions
 
 __all__ = ["WebdavPath"]
-
-# webdav was only registered in fsspec>=2022.5.0
-if "webdav" not in known_implementations:
-    import webdav4.fsspec
-
-    register_implementation("webdav", webdav4.fsspec.WebdavFileSystem)
 
 
 class WebdavPath(UPath):
@@ -41,7 +27,7 @@ class WebdavPath(UPath):
         def __init__(
             self,
             *args: JoinablePathLike,
-            protocol: Literal["webdav+http", "webdav+https"] | None = ...,
+            protocol: Literal["webdav", "webdav+http", "webdav+https"] | None = ...,
             chain_parser: FSSpecChainParser = ...,
             **storage_options: Unpack[WebdavStorageOptions],
         ) -> None: ...

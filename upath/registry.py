@@ -33,6 +33,7 @@ from __future__ import annotations
 import os
 import re
 import sys
+import threading
 import warnings
 from collections import ChainMap
 from collections.abc import Iterator
@@ -71,6 +72,7 @@ if TYPE_CHECKING:
     from upath.implementations.smb import SMBPath as _SMBPath
     from upath.implementations.tar import TarPath as _TarPath
     from upath.implementations.webdav import WebdavPath as _WebdavPath
+    from upath.implementations.xrootd import XRootDPath as _XRootDPath
     from upath.implementations.zip import ZipPath as _ZipPath
 
 
@@ -103,6 +105,7 @@ class _Registry(MutableMapping[str, "type[upath.UPath]"]):
         "http": "upath.implementations.http.HTTPPath",
         "https": "upath.implementations.http.HTTPPath",
         "memory": "upath.implementations.memory.MemoryPath",
+        "root": "upath.implementations.xrootd.XRootDPath",
         "s3": "upath.implementations.cloud.S3Path",
         "s3a": "upath.implementations.cloud.S3Path",
         "s3+http": "upath.implementations.cloud.S3HttpPath",
@@ -123,12 +126,14 @@ class _Registry(MutableMapping[str, "type[upath.UPath]"]):
         _m: MutableMapping[str, str | type[upath.UPath]]
 
     def __init__(self) -> None:
-        if sys.version_info >= (3, 10):
-            eps = entry_points(group=_ENTRY_POINT_GROUP)
-        else:
-            eps = entry_points().get(_ENTRY_POINT_GROUP, [])
+        eps = entry_points(group=_ENTRY_POINT_GROUP)
         self._entries = {ep.name: ep for ep in eps}
         self._m = ChainMap({}, self.known_implementations)  # type: ignore
+        self._lock = threading.Lock()
+        # the lookups are cached per registry version, so that a lookup which
+        # read the registry before a registration can't cache its stale result
+        # for the lookups after the registration
+        self._version = 0
 
     def __contains__(self, item: object) -> bool:
         return item in set().union(self._m, self._entries)
@@ -137,7 +142,10 @@ class _Registry(MutableMapping[str, "type[upath.UPath]"]):
         fqn: str | type[upath.UPath] | None = self._m.get(item)
         if fqn is None:
             if item in self._entries:
-                fqn = self._m[item] = self._entries[item].load()
+                cls = self._entries[item].load()
+                # keep an implementation that was registered during the load
+                with self._lock:
+                    fqn = self._m.setdefault(item, cls)
         if fqn is None:
             raise KeyError(f"{item} not in registry")
         if isinstance(fqn, str):
@@ -156,10 +164,15 @@ class _Registry(MutableMapping[str, "type[upath.UPath]"]):
             raise ValueError(
                 f"expected UPath subclass or FQN-string, got: {type(value).__name__!r}"
             )
-        if not item or item in self._m:
-            get_upath_class.cache_clear()  # type: ignore[attr-defined]
-            _get_implementation_protocols.cache_clear()  # type: ignore[attr-defined]
-        self._m[item] = value
+        with self._lock:
+            # registering the same class again keeps the cached lookups valid
+            if self._m.get(item) is value:
+                return
+            self._m[item] = value
+            self._version += 1
+        # cache entries of previous versions are never looked up again
+        _lookup_upath_class.cache_clear()
+        _lookup_implementation_protocols.cache_clear()
 
     def __delitem__(self, __v: str) -> None:
         raise NotImplementedError("removal is unsupported")
@@ -215,9 +228,14 @@ def register_implementation(
     _registry[protocol] = cls
 
 
-@lru_cache  # type: ignore[misc]
-def _get_implementation_protocols(cls: type[upath.UPath]) -> list[str]:
+def _get_implementation_protocols(cls: type) -> list[str]:
     """return protocols registered for a given UPath class without triggering imports"""
+    return _lookup_implementation_protocols(_registry._version, cls)
+
+
+@lru_cache
+def _lookup_implementation_protocols(version: int, cls: type) -> list[str]:
+    """cached _get_implementation_protocols, `version` is only a cache key"""
     if not issubclass(cls, upath.UPath):
         raise ValueError(f"{cls!r} is not a UPath subclass")
     if cls.__module__ == "upath.implementations._experimental":
@@ -276,13 +294,17 @@ if TYPE_CHECKING:  # noqa: C901
     @overload
     def get_upath_class(protocol: Literal["memory"]) -> type[_MemoryPath]: ...
     @overload
+    def get_upath_class(protocol: Literal["root"]) -> type[_XRootDPath]: ...
+    @overload
     def get_upath_class(protocol: Literal["sftp", "ssh"]) -> type[_SFTPPath]: ...
     @overload
     def get_upath_class(protocol: Literal["smb"]) -> type[_SMBPath]: ...
     @overload
     def get_upath_class(protocol: Literal["tar"]) -> type[_TarPath]: ...
-    @overload
-    def get_upath_class(protocol: Literal["webdav"]) -> type[_WebdavPath]: ...
+    @overload  # noqa: E301
+    def get_upath_class(
+        protocol: Literal["webdav", "webdav+http", "webdav+https"],
+    ) -> type[_WebdavPath]: ...
     @overload
     def get_upath_class(protocol: Literal["zip"]) -> type[_ZipPath]: ...
 
@@ -302,7 +324,6 @@ if TYPE_CHECKING:  # noqa: C901
     ) -> type[upath.UPath] | None: ...
 
 
-@lru_cache  # type: ignore[misc] # see: https://github.com/python/typeshed/issues/11280
 def get_upath_class(
     protocol: str,
     *,
@@ -320,6 +341,16 @@ def get_upath_class(
         If fallback is False, don't return UPath instances for fsspec
         filesystems that don't have an implementation registered.
     """
+    return _lookup_upath_class(_registry._version, protocol, fallback)
+
+
+@lru_cache
+def _lookup_upath_class(
+    version: int,
+    protocol: str,
+    fallback: bool,
+) -> type[upath.UPath] | None:
+    """cached get_upath_class, `version` is only a cache key"""
     try:
         return _registry[protocol]
     except KeyError:
@@ -344,7 +375,7 @@ def get_upath_class(
                 " Falling back to default implementation."
                 " This filesystem may not be tested.",
                 UserWarning,
-                stacklevel=2,
+                stacklevel=3,
             )
             import upath.implementations._experimental as upath_experimental
 
@@ -354,5 +385,12 @@ def get_upath_class(
                 (upath.UPath,),
                 {"__module__": "upath.implementations._experimental"},
             )
-            setattr(upath_experimental, cls_name, cls)
-            return cls
+            # lru_cache doesn't serialize concurrent first calls, so all of them
+            # must return the one class that pickle resolves from the module
+            return vars(upath_experimental).setdefault(cls_name, cls)
+
+
+# get_upath_class used to be lru_cached itself, keep its cache_clear()
+get_upath_class.cache_clear = (  # type: ignore[attr-defined]
+    _lookup_upath_class.cache_clear
+)

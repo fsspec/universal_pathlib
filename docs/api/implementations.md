@@ -173,6 +173,22 @@ WebDAV protocol implementation.
 
 ---
 
+## upath.implementations.xrootd
+
+::: upath.implementations.xrootd.XRootDPath
+    options:
+        heading_level: 3
+        show_root_heading: true
+        show_root_full_path: false
+        members: []
+        show_bases: true
+
+**Protocol:** `root://`
+
+XRootD protocol implementation _(requires `fsspec-xrootd`)_.
+
+---
+
 ## upath.implementations.hdfs
 
 ::: upath.implementations.hdfs.HDFSPath

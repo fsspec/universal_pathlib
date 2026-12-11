@@ -5,7 +5,9 @@ import posixpath
 import sys
 import warnings
 from collections.abc import Mapping
-from functools import lru_cache
+from functools import cache
+from pathlib import PureWindowsPath
+from types import SimpleNamespace
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import TypedDict
@@ -201,7 +203,7 @@ class WrappedFileSystemFlavour(UPathParser):  # (pathlib_abc.FlavourBase)
             self.root_marker_override = str(root_marker_override)
 
     @classmethod
-    @lru_cache(maxsize=None)
+    @cache
     def from_protocol(
         cls,
         protocol: str,
@@ -296,6 +298,37 @@ class WrappedFileSystemFlavour(UPathParser):  # (pathlib_abc.FlavourBase)
         path = self.stringify_path(path)
         return self._spec._parent(path)
 
+    def unstrip_protocol(
+        self,
+        path: str,
+        protocol: str,
+        storage_options: Mapping[str, Any],
+    ) -> str:
+        """format a path as a urlpath, without instantiating the filesystem"""
+        spec: type[AbstractFileSystem | FileSystemFlavourBase]
+        spec = self._spec if isinstance(self._spec, type) else type(self._spec)
+        # The storage options stand in for the instance attributes, i.e.
+        # `hostid` for xrootd. The protocol is the one of the path, so that
+        # protocol aliases are preserved, i.e. `local://`.
+        fs = SimpleNamespace(
+            **{
+                **storage_options,
+                "protocol": protocol,
+                "_strip_protocol": spec._strip_protocol,
+            }
+        )
+        try:
+            urlpath = spec.unstrip_protocol(fs, path)  # type: ignore[arg-type]
+        except (AttributeError, NotImplementedError):
+            pass  # i.e. a storage option is missing, or AnyProtocolFileSystemFlavour
+        else:
+            # fsspec<2026.4 LocalFileSystem.unstrip_protocol hardcodes `file://`
+            if urlpath.startswith(f"{protocol}:"):
+                return urlpath
+        if path.startswith(f"{protocol}:/"):
+            return path
+        return f"{protocol}://{path}"
+
     # === pathlib_abc.FlavourBase =====================================
 
     @property
@@ -322,6 +355,10 @@ class WrappedFileSystemFlavour(UPathParser):  # (pathlib_abc.FlavourBase)
                 *map(self.stringify_path, paths),
             )
             return p if os.name != "nt" else p.replace("\\", "/")
+        # convert windows separators like pathlib does (see python/cpython#103631)
+        paths = tuple(
+            pth.as_posix() if isinstance(pth, PureWindowsPath) else pth for pth in paths
+        )
         if self.netloc_is_anchor:
             drv, p0 = self.splitdrive(path)
             pN = list(map(self.stringify_path, paths))

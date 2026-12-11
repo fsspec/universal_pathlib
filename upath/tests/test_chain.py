@@ -1,10 +1,14 @@
+import copy
+import importlib
 import os
 from pathlib import Path
 
 import pytest
+from fsspec.core import url_to_fs
 from fsspec.implementations.memory import MemoryFileSystem
 
 from upath import UPath
+from upath._chain import ChainSegment
 from upath._chain import FSSpecChainParser
 
 
@@ -133,3 +137,108 @@ def test_chain_parser_roundtrip(urlpath: str):
     rechained, kw = parser.chain(segments)
     assert rechained == urlpath
     assert kw == {}
+
+
+@pytest.mark.parametrize(
+    "urlpath,storage_options",
+    [
+        ("simplecache::memory://a/b", {"simplecache": {"same_names": True}}),
+        ("simplecache::memory://a/b", {"same_names": True}),
+        (
+            "simplecache::memory://a/b",
+            {"simplecache": {"same_names": True}, "same_names": False},
+        ),
+        (
+            "simplecache::memory://a/b",
+            {"simplecache": {"same_names": True}, "memory": {"key": "value"}},
+        ),
+        ("memory://a/b", {"memory": {"key": "value"}}),
+    ],
+)
+def test_chaining_upath_storage_options_match_fsspec(urlpath, storage_options):
+    # fsspec mutates the nested dicts
+    fs, _ = url_to_fs(urlpath, **copy.deepcopy(storage_options))
+    pth = UPath(urlpath, **copy.deepcopy(storage_options))
+    assert dict(pth.storage_options) == fs.storage_options
+    assert pth.fs.storage_options == fs.storage_options
+
+
+def test_chaining_upath_storage_options_not_mutated():
+    storage_options = {
+        "simplecache": {"same_names": True},
+        "same_names": False,
+        "memory": {"key": "value"},
+    }
+    expected = copy.deepcopy(storage_options)
+    UPath("simplecache::memory://a/b", **storage_options)
+    assert storage_options == expected
+
+
+def test_read_file_outermost_storage_options(memory_file_urlpath, tmp_path):
+    pth = UPath(
+        f"simplecache::{memory_file_urlpath}",
+        simplecache={"cache_storage": str(tmp_path)},
+    )
+    assert pth.read_bytes() == b"hello world"
+    assert list(tmp_path.iterdir())
+
+
+def test_chain_parser_storage_options():
+    parser = FSSpecChainParser()
+    segments = parser.unchain(
+        "zip://file.txt::memory:///tmp.zip",
+        protocol=None,
+        storage_options={"zip": {"mode": "r"}, "memory": {"key": "value"}},
+    )
+    assert [s.storage_options for s in segments] == [
+        {"mode": "r"},
+        {"key": "value"},
+    ]
+
+
+def test_chain_parser_roundtrip_storage_options():
+    parser = FSSpecChainParser()
+    segments = parser.unchain(
+        "zip://file.txt::memory:///tmp.zip",
+        protocol=None,
+        storage_options={"zip": {"mode": "r"}, "memory": {"key": "value"}},
+    )
+    rechained, kw = parser.chain(segments)
+    assert parser.unchain(rechained, protocol=None, storage_options=kw) == segments
+
+
+@pytest.fixture
+def no_filesystem_imports(monkeypatch):
+    def _import_class(fqp):
+        raise AssertionError(f"must not import {fqp}")
+
+    registry = importlib.import_module("fsspec.registry")
+    monkeypatch.setattr(registry, "_import_class", _import_class)
+
+
+@pytest.mark.parametrize(
+    "segments,expected",
+    [
+        (
+            [ChainSegment("/shared/file.txt", "root", {"hostid": "localhost"})],
+            "root://localhost//shared/file.txt",
+        ),
+        (
+            [
+                ChainSegment("file.txt", "zip", {}),
+                ChainSegment("/shared/a.zip", "root", {"hostid": "localhost"}),
+            ],
+            "zip://file.txt::root://localhost//shared/a.zip",
+        ),
+        (
+            [ChainSegment("/shared/file.txt", "root", {})],
+            "root:///shared/file.txt",
+        ),
+    ],
+    ids=["storage-option", "chained", "missing-storage-option"],
+)
+def test_chain_parser_uses_unstrip_protocol_of_flavour(
+    no_filesystem_imports, segments, expected
+):
+    rechained, _ = FSSpecChainParser().chain(segments)
+    assert rechained == expected

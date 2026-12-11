@@ -24,9 +24,10 @@ without a direct dependency on the underlying filesystem package.
 #   - dir
 #   - filecache
 # protocol import errors:
+#   - adl (Azure Data Lake Storage (ADLS) Gen1 has been retired since February 29, 2024 and is no longer supported by adlfs. It is recommended to use the az:// protocol and/or adlfs.AzureBlobFileSystem class which support Azure Blob Storage and Azure Data Lake Storage Gen2. module 'adlfs' has no attribute 'AzureDatalakeFileSystem')
 #   - gdrive (Please install gdrive_fs for access to Google Drive)
 #   - generic (GenericFileSystem: '_strip_protocol' not a classmethod)
-#   - pyscript (Install requests (cpython) or run in pyscript)
+#   - pyscript (This only runs in a pyscript context)
 #   - tos (Install tosfs to access ByteDance volcano engine Tinder Object Storage)
 #   - tosfs (Install tosfs to access ByteDance volcano engine Tinder Object Storage)
 #
@@ -76,6 +77,9 @@ class FileSystemFlavourBase:
     def _parent(cls, path):
         raise NotImplementedError
 
+    def unstrip_protocol(self, name):
+        raise NotImplementedError
+
     def __init_subclass__(cls: Any, **kwargs):
         if isinstance(cls.protocol, str):
             protocols = (cls.protocol,)
@@ -89,7 +93,7 @@ class FileSystemFlavourBase:
 
 class AbstractFileSystemFlavour(FileSystemFlavourBase):
     __orig_class__ = 'fsspec.spec.AbstractFileSystem'
-    __orig_version__ = '2025.10.0'
+    __orig_version__ = '2026.9.0'
     protocol: str | tuple[str, ...] = 'abstract'
     root_marker: Literal['', '/'] = ''
     sep: Literal['/'] = '/'
@@ -135,10 +139,18 @@ class AbstractFileSystemFlavour(FileSystemFlavourBase):
         else:
             return cls.root_marker
 
+    def unstrip_protocol(self, name: str) -> str:
+        """Format FS-specific path to generic, including protocol"""
+        protos = (self.protocol,) if isinstance(self.protocol, str) else self.protocol
+        for protocol in protos:
+            if name.startswith(f"{protocol}://"):
+                return name
+        return f"{protos[0]}://{name}"
+
 
 class AsyncFileSystemWrapperFlavour(AbstractFileSystemFlavour):
     __orig_class__ = 'fsspec.implementations.asyn_wrapper.AsyncFileSystemWrapper'
-    __orig_version__ = '2025.10.0'
+    __orig_version__ = '2026.9.0'
     protocol = ('asyncwrapper', 'async_wrapper')
     root_marker = ''
     sep = '/'
@@ -155,14 +167,12 @@ class AsyncLocalFileSystemFlavour(AbstractFileSystemFlavour):
     @classmethod
     def _strip_protocol(cls, path):
         path = stringify_path(path)
-        if path.startswith("file://"):
-            path = path[7:]
-        elif path.startswith("file:"):
-            path = path[5:]
-        elif path.startswith("local://"):
-            path = path[8:]
-        elif path.startswith("local:"):
-            path = path[6:]
+        protos = (cls.protocol,) if isinstance(cls.protocol, str) else cls.protocol
+        prefixes = (protocol + sep for protocol in protos for sep in ("://", ":"))
+        for prefix in prefixes:
+            if path.startswith(prefix):
+                path = path.removeprefix(prefix)
+                break
 
         path = make_path_posix(path)
         if os.sep != "/":
@@ -207,10 +217,15 @@ class AsyncLocalFileSystemFlavour(AbstractFileSystemFlavour):
             # More cases may be required here
             return path_
 
+    def unstrip_protocol(self, name):
+        protocol = self.protocol if isinstance(self.protocol, str) else self.protocol[0]
+        name = self._strip_protocol(name)  # normalise for local/win/...
+        return f"{protocol}://{name}"
+
 
 class AzureBlobFileSystemFlavour(AbstractFileSystemFlavour):
     __orig_class__ = 'adlfs.spec.AzureBlobFileSystem'
-    __orig_version__ = '2025.8.0'
+    __orig_version__ = '2026.8.0'
     protocol = ('abfs', 'az', 'abfss')
     root_marker = ''
     sep = '/'
@@ -235,7 +250,15 @@ class AzureBlobFileSystemFlavour(AbstractFileSystemFlavour):
 
         STORE_SUFFIX = ".dfs.core.windows.net"
         logger.debug(f"_strip_protocol for {path}")
-        if not path.startswith(("abfs://", "az://", "abfss://")):
+        if isinstance(cls.protocol, str):
+            # The protocol can be either a string or a tuple of strings.
+            # While the default protocol is a tuple, a user can override the protocol to be a string.
+            # So, this handles the case where the user has overridden the protocol, restricting
+            # supported protocols to a single string.
+            protocol_startswith = (f"{cls.protocol}://",)  # type: ignore[unreachable]
+        else:
+            protocol_startswith = tuple(f"{proto}://" for proto in cls.protocol)
+        if not path.startswith(protocol_startswith):
             path = path.lstrip("/")
             path = "abfs://" + path
         ops = infer_storage_options(path)
@@ -281,28 +304,6 @@ class AzureBlobFileSystemFlavour(AbstractFileSystemFlavour):
         return out
 
 
-class AzureDatalakeFileSystemFlavour(AbstractFileSystemFlavour):
-    __orig_class__ = 'adlfs.gen1.AzureDatalakeFileSystem'
-    __orig_version__ = '2025.8.0'
-    protocol = ('adl',)
-    root_marker = ''
-    sep = '/'
-
-    @classmethod
-    def _strip_protocol(cls, path):
-        ops = infer_storage_options(path)
-        return ops["path"]
-
-    @staticmethod
-    def _get_kwargs_from_urls(paths):
-        """Get the store_name from the urlpath and pass to storage_options"""
-        ops = infer_storage_options(paths)
-        out = {}
-        if ops.get("host", None):
-            out["store_name"] = ops["host"]
-        return out
-
-
 class BoxFileSystemFlavour(AbstractFileSystemFlavour):
     __orig_class__ = 'boxfs.boxfs.BoxFileSystem'
     __orig_version__ = '0.3.0'
@@ -322,7 +323,7 @@ class BoxFileSystemFlavour(AbstractFileSystemFlavour):
 
 class DaskWorkerFileSystemFlavour(AbstractFileSystemFlavour):
     __orig_class__ = 'fsspec.implementations.dask.DaskWorkerFileSystem'
-    __orig_version__ = '2025.10.0'
+    __orig_version__ = '2026.9.0'
     protocol = ('dask',)
     root_marker = ''
     sep = '/'
@@ -338,16 +339,29 @@ class DaskWorkerFileSystemFlavour(AbstractFileSystemFlavour):
 
 class DataFileSystemFlavour(AbstractFileSystemFlavour):
     __orig_class__ = 'fsspec.implementations.data.DataFileSystem'
-    __orig_version__ = '2025.10.0'
+    __orig_version__ = '2026.9.0'
     protocol = ('data',)
     root_marker = ''
     sep = ''  # type: ignore[assignment]
     altsep = ' '  # type: ignore[assignment]
 
+    @classmethod
+    def _strip_protocol(cls, path):
+        if isinstance(path, list):
+            return [cls._strip_protocol(p) for p in path]
+        path = stringify_path(path)
+        if path.startswith("data://"):
+            path = path[7:]
+        elif path.startswith("data:"):
+            path = path[5:]
+        # Do NOT strip trailing slashes, as they may be meaningful base64 characters
+        # or percent-encoded data content
+        return path
+
 
 class DatabricksFileSystemFlavour(AbstractFileSystemFlavour):
     __orig_class__ = 'fsspec.implementations.dbfs.DatabricksFileSystem'
-    __orig_version__ = '2025.10.0'
+    __orig_version__ = '2026.9.0'
     protocol = ('dbfs',)
     root_marker = ''
     sep = '/'
@@ -378,28 +392,9 @@ class DropboxDriveFileSystemFlavour(AbstractFileSystemFlavour):
     sep = '/'
 
 
-class FTPFileSystemFlavour(AbstractFileSystemFlavour):
-    __orig_class__ = 'fsspec.implementations.ftp.FTPFileSystem'
-    __orig_version__ = '2025.10.0'
-    protocol = ('ftp',)
-    root_marker = '/'
-    sep = '/'
-
-    @classmethod
-    def _strip_protocol(cls, path):
-        return "/" + infer_storage_options(path)["path"].lstrip("/").rstrip("/")
-
-    @staticmethod
-    def _get_kwargs_from_urls(urlpath):
-        out = infer_storage_options(urlpath)
-        out.pop("path", None)
-        out.pop("protocol", None)
-        return out
-
-
-class GCSFileSystemFlavour(AbstractFileSystemFlavour):
-    __orig_class__ = 'gcsfs.core.GCSFileSystem'
-    __orig_version__ = '2025.10.0'
+class ExtendedGcsFileSystemFlavour(AbstractFileSystemFlavour):
+    __orig_class__ = 'gcsfs.extended_gcsfs.ExtendedGcsFileSystem'
+    __orig_version__ = '2026.10.1'
     protocol = ('gs', 'gcs')
     root_marker = ''
     sep = '/'
@@ -438,7 +433,7 @@ class GCSFileSystemFlavour(AbstractFileSystemFlavour):
 
         GCS allows object generation (object version) to be specified in either
         the URL fragment or the `generation` query parameter. When provided,
-        the fragment will take priority over the `generation` query paramenter.
+        the fragment will take priority over the `generation` query parameter.
 
         Returns
         -------
@@ -474,9 +469,28 @@ class GCSFileSystemFlavour(AbstractFileSystemFlavour):
         )
 
 
+class FTPFileSystemFlavour(AbstractFileSystemFlavour):
+    __orig_class__ = 'fsspec.implementations.ftp.FTPFileSystem'
+    __orig_version__ = '2026.9.0'
+    protocol = ('ftp',)
+    root_marker = '/'
+    sep = '/'
+
+    @classmethod
+    def _strip_protocol(cls, path):
+        return "/" + infer_storage_options(path)["path"].lstrip("/").rstrip("/")
+
+    @staticmethod
+    def _get_kwargs_from_urls(urlpath):
+        out = infer_storage_options(urlpath)
+        out.pop("path", None)
+        out.pop("protocol", None)
+        return out
+
+
 class GistFileSystemFlavour(AbstractFileSystemFlavour):
     __orig_class__ = 'fsspec.implementations.gist.GistFileSystem'
-    __orig_version__ = '2025.10.0'
+    __orig_version__ = '2026.9.0'
     protocol = ('gist',)
     root_marker = ''
     sep = '/'
@@ -524,7 +538,7 @@ class GistFileSystemFlavour(AbstractFileSystemFlavour):
 
 class GitFileSystemFlavour(AbstractFileSystemFlavour):
     __orig_class__ = 'fsspec.implementations.git.GitFileSystem'
-    __orig_version__ = '2025.10.0'
+    __orig_version__ = '2026.9.0'
     protocol = ('git',)
     root_marker = ''
     sep = '/'
@@ -551,7 +565,7 @@ class GitFileSystemFlavour(AbstractFileSystemFlavour):
 
 class GithubFileSystemFlavour(AbstractFileSystemFlavour):
     __orig_class__ = 'fsspec.implementations.github.GithubFileSystem'
-    __orig_version__ = '2025.10.0'
+    __orig_version__ = '2026.9.0'
     protocol = ('github',)
     root_marker = ''
     sep = '/'
@@ -576,7 +590,7 @@ class GithubFileSystemFlavour(AbstractFileSystemFlavour):
 
 class HTTPFileSystemFlavour(AbstractFileSystemFlavour):
     __orig_class__ = 'fsspec.implementations.http.HTTPFileSystem'
-    __orig_version__ = '2025.10.0'
+    __orig_version__ = '2026.9.0'
     protocol = ('http', 'https')
     root_marker = ''
     sep = '/'
@@ -597,7 +611,7 @@ class HTTPFileSystemFlavour(AbstractFileSystemFlavour):
 
 class HadoopFileSystemFlavour(AbstractFileSystemFlavour):
     __orig_class__ = 'fsspec.implementations.arrow.HadoopFileSystem'
-    __orig_version__ = '2025.10.0'
+    __orig_version__ = '2026.9.0'
     protocol = ('hdfs', 'arrow_hdfs')
     root_marker = '/'
     sep = '/'
@@ -627,10 +641,18 @@ class HadoopFileSystemFlavour(AbstractFileSystemFlavour):
                 out["replication"] = int(queries["replication"][0])
         return out
 
+    @classmethod
+    def _parent(cls, path):
+        if cls.root_marker:
+            return super()._parent(path)
+
+        path = cls._strip_protocol(path).lstrip("/")
+        return path.rsplit("/", 1)[0] if "/" in path else ""
+
 
 class HfFileSystemFlavour(AbstractFileSystemFlavour):
     __orig_class__ = 'huggingface_hub.hf_file_system.HfFileSystem'
-    __orig_version__ = '1.4.1'
+    __orig_version__ = '2.4.0'
     protocol = ('hf',)
     root_marker = ''
     sep = '/'
@@ -638,7 +660,7 @@ class HfFileSystemFlavour(AbstractFileSystemFlavour):
 
 class JupyterFileSystemFlavour(AbstractFileSystemFlavour):
     __orig_class__ = 'fsspec.implementations.jupyter.JupyterFileSystem'
-    __orig_version__ = '2025.10.0'
+    __orig_version__ = '2026.9.0'
     protocol = ('jupyter', 'jlab')
     root_marker = ''
     sep = '/'
@@ -646,7 +668,7 @@ class JupyterFileSystemFlavour(AbstractFileSystemFlavour):
 
 class LakeFSFileSystemFlavour(AbstractFileSystemFlavour):
     __orig_class__ = 'lakefs_spec.spec.LakeFSFileSystem'
-    __orig_version__ = '0.12.0'
+    __orig_version__ = '0.15.1'
     protocol = ('lakefs',)
     root_marker = ''
     sep = '/'
@@ -664,7 +686,7 @@ class LakeFSFileSystemFlavour(AbstractFileSystemFlavour):
 
 class LibArchiveFileSystemFlavour(AbstractFileSystemFlavour):
     __orig_class__ = 'fsspec.implementations.libarchive.LibArchiveFileSystem'
-    __orig_version__ = '2025.10.0'
+    __orig_version__ = '2026.9.0'
     protocol = ('libarchive',)
     root_marker = ''
     sep = '/'
@@ -677,7 +699,7 @@ class LibArchiveFileSystemFlavour(AbstractFileSystemFlavour):
 
 class LocalFileSystemFlavour(AbstractFileSystemFlavour):
     __orig_class__ = 'fsspec.implementations.local.LocalFileSystem'
-    __orig_version__ = '2025.10.0'
+    __orig_version__ = '2026.9.0'
     protocol = ('file', 'local')
     root_marker = '/'
     sep = '/'
@@ -686,14 +708,12 @@ class LocalFileSystemFlavour(AbstractFileSystemFlavour):
     @classmethod
     def _strip_protocol(cls, path):
         path = stringify_path(path)
-        if path.startswith("file://"):
-            path = path[7:]
-        elif path.startswith("file:"):
-            path = path[5:]
-        elif path.startswith("local://"):
-            path = path[8:]
-        elif path.startswith("local:"):
-            path = path[6:]
+        protos = (cls.protocol,) if isinstance(cls.protocol, str) else cls.protocol
+        prefixes = (protocol + sep for protocol in protos for sep in ("://", ":"))
+        for prefix in prefixes:
+            if path.startswith(prefix):
+                path = path.removeprefix(prefix)
+                break
 
         path = make_path_posix(path)
         if os.sep != "/":
@@ -738,6 +758,11 @@ class LocalFileSystemFlavour(AbstractFileSystemFlavour):
             # More cases may be required here
             return path_
 
+    def unstrip_protocol(self, name):
+        protocol = self.protocol if isinstance(self.protocol, str) else self.protocol[0]
+        name = self._strip_protocol(name)  # normalise for local/win/...
+        return f"{protocol}://{name}"
+
 
 class MemFSFlavour(AbstractFileSystemFlavour):
     __orig_class__ = 'morefs.memory.MemFS'
@@ -755,7 +780,7 @@ class MemFSFlavour(AbstractFileSystemFlavour):
 
 class MemoryFileSystemFlavour(AbstractFileSystemFlavour):
     __orig_class__ = 'fsspec.implementations.memory.MemoryFileSystem'
-    __orig_version__ = '2025.10.0'
+    __orig_version__ = '2026.9.0'
     protocol = ('memory',)
     root_marker = '/'
     sep = '/'
@@ -853,7 +878,7 @@ class OverlayFileSystemFlavour(AbstractFileSystemFlavour):
 
 class ReferenceFileSystemFlavour(AbstractFileSystemFlavour):
     __orig_class__ = 'fsspec.implementations.reference.ReferenceFileSystem'
-    __orig_version__ = '2025.10.0'
+    __orig_version__ = '2026.9.0'
     protocol = ('reference',)
     root_marker = ''
     sep = '/'
@@ -861,7 +886,7 @@ class ReferenceFileSystemFlavour(AbstractFileSystemFlavour):
 
 class S3FileSystemFlavour(AbstractFileSystemFlavour):
     __orig_class__ = 's3fs.core.S3FileSystem'
-    __orig_version__ = '2025.10.0'
+    __orig_version__ = '2026.9.0'
     protocol = ('s3', 's3a')
     root_marker = ''
     sep = '/'
@@ -889,7 +914,7 @@ class S3FileSystemFlavour(AbstractFileSystemFlavour):
 
 class SFTPFileSystemFlavour(AbstractFileSystemFlavour):
     __orig_class__ = 'fsspec.implementations.sftp.SFTPFileSystem'
-    __orig_version__ = '2025.10.0'
+    __orig_version__ = '2026.9.0'
     protocol = ('sftp', 'ssh')
     root_marker = ''
     sep = '/'
@@ -908,7 +933,7 @@ class SFTPFileSystemFlavour(AbstractFileSystemFlavour):
 
 class SMBFileSystemFlavour(AbstractFileSystemFlavour):
     __orig_class__ = 'fsspec.implementations.smb.SMBFileSystem'
-    __orig_version__ = '2025.10.0'
+    __orig_version__ = '2026.9.0'
     protocol = ('smb',)
     root_marker = ''
     sep = '/'
@@ -928,7 +953,7 @@ class SMBFileSystemFlavour(AbstractFileSystemFlavour):
 
 class SimpleCacheFileSystemFlavour(AbstractFileSystemFlavour):
     __orig_class__ = 'fsspec.implementations.cached.SimpleCacheFileSystem'
-    __orig_version__ = '2025.10.0'
+    __orig_version__ = '2026.9.0'
     protocol = ('simplecache',)
     root_marker = ''
     sep = '/'
@@ -937,10 +962,15 @@ class SimpleCacheFileSystemFlavour(AbstractFileSystemFlavour):
 
 class TarFileSystemFlavour(AbstractFileSystemFlavour):
     __orig_class__ = 'fsspec.implementations.tar.TarFileSystem'
-    __orig_version__ = '2025.10.0'
+    __orig_version__ = '2026.9.0'
     protocol = ('tar',)
     root_marker = ''
     sep = '/'
+
+    @classmethod
+    def _strip_protocol(cls, path):
+        # file paths are always relative to the archive root
+        return super()._strip_protocol(path).lstrip("/")
 
 
 class WandbFSFlavour(AbstractFileSystemFlavour):
@@ -953,7 +983,7 @@ class WandbFSFlavour(AbstractFileSystemFlavour):
 
 class WebHDFSFlavour(AbstractFileSystemFlavour):
     __orig_class__ = 'fsspec.implementations.webhdfs.WebHDFS'
-    __orig_version__ = '2025.10.0'
+    __orig_version__ = '2026.9.0'
     protocol = ('webhdfs', 'webHDFS')
     root_marker = ''
     sep = '/'
@@ -974,7 +1004,7 @@ class WebHDFSFlavour(AbstractFileSystemFlavour):
 
 class WebdavFileSystemFlavour(AbstractFileSystemFlavour):
     __orig_class__ = 'webdav4.fsspec.WebdavFileSystem'
-    __orig_version__ = '0.10.0'
+    __orig_version__ = '0.11.0'
     protocol = ('webdav', 'dav')
     root_marker = ''
     sep = '/'
@@ -983,12 +1013,12 @@ class WebdavFileSystemFlavour(AbstractFileSystemFlavour):
     def _strip_protocol(cls, path: str) -> str:
         """Strips protocol from the given path, overriding for type-casting."""
         stripped = super()._strip_protocol(path)
-        return cast(str, stripped)
+        return cast("str", stripped)
 
 
 class XRootDFileSystemFlavour(AbstractFileSystemFlavour):
     __orig_class__ = 'fsspec_xrootd.xrootd.XRootDFileSystem'
-    __orig_version__ = '0.5.1'
+    __orig_version__ = '0.5.5'
     protocol = ('root',)
     root_marker = '/'
     sep = '/'
@@ -997,7 +1027,7 @@ class XRootDFileSystemFlavour(AbstractFileSystemFlavour):
     def _strip_protocol(cls, path: str | list[str]) -> Any:
         if isinstance(path, str):
             if path.startswith(cls.protocol):
-                x = urlsplit(path); return (x.path + f'?{x.query}' if x.query else '').rstrip("/") or cls.root_marker
+                x = urlsplit(path); return (x.path.removeprefix('/') + (f'?{x.query}' if x.query else '')).rstrip("/") or cls.root_marker
             # assume already stripped
             return path.rstrip("/") or cls.root_marker
         elif isinstance(path, list):
@@ -1011,10 +1041,16 @@ class XRootDFileSystemFlavour(AbstractFileSystemFlavour):
         # The hostid encapsulates user,pass,host,port in one string
         return {"hostid": url.netloc}
 
+    def unstrip_protocol(self, name: str) -> str:
+        prefix = f"{self.protocol}://{self.hostid}/"  # type: ignore[attr-defined]
+        if name.startswith(prefix):
+            return name
+        return prefix + name
+
 
 class ZipFileSystemFlavour(AbstractFileSystemFlavour):
     __orig_class__ = 'fsspec.implementations.zip.ZipFileSystem'
-    __orig_version__ = '2025.10.0'
+    __orig_version__ = '2026.9.0'
     protocol = ('zip',)
     root_marker = ''
     sep = '/'
@@ -1027,7 +1063,7 @@ class ZipFileSystemFlavour(AbstractFileSystemFlavour):
 
 class _DVCFileSystemFlavour(AbstractFileSystemFlavour):
     __orig_class__ = 'dvc.fs.dvc._DVCFileSystem'
-    __orig_version__ = '3.66.1'
+    __orig_version__ = '3.67.1'
     protocol = ('dvc',)
     root_marker = '/'
     sep = '/'
