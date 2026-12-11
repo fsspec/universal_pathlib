@@ -17,6 +17,7 @@ from fsspec.spec import AbstractFileSystem
 from upath import UnsupportedOperation
 from upath._chain import DEFAULT_CHAIN_PARSER
 from upath._chain import FSSpecChainParser
+from upath._flavour import WrappedFileSystemFlavour
 from upath._flavour import upath_strip_protocol
 from upath.core import UPath
 from upath.types import JoinablePathLike
@@ -70,7 +71,9 @@ class CloudPath(UPath):
         path = super().__str__()
         if self._relative_base is None:
             drive = self.parser.splitdrive(path)[0]
-            if drive and path == f"{self.protocol}://{drive}":
+            if drive and path == WrappedFileSystemFlavour.from_protocol(
+                self.protocol
+            ).unstrip_protocol(drive, self.protocol, self.storage_options):
                 return f"{path}{self.root}"
         return path
 
@@ -235,13 +238,6 @@ class S3HttpPath(S3Path):
     ) -> AbstractFileSystem:
         fs_cls = get_filesystem_class("s3")
         return fs_cls(**storage_options)
-
-    def __str__(self) -> str:
-        endpoint_url = self.storage_options.get("endpoint_url")
-        if self._relative_base is not None or not endpoint_url:
-            return super().__str__()
-        netloc = urlsplit(endpoint_url).netloc
-        return f"{self.protocol}://{netloc}/{self.path}"
 
 
 class AzurePath(CloudPath):

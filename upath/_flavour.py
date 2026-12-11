@@ -98,6 +98,14 @@ class S3HttpFileSystemFlavour(S3FileSystemFlavour):
             out["endpoint_url"] = f"{url.scheme.partition('+')[2]}://{url.netloc}"
         return out
 
+    def unstrip_protocol(self, name: str) -> str:
+        # the endpoint_url storage option is passed as an attribute
+        netloc = urlsplit(self.endpoint_url).netloc  # type: ignore[attr-defined]
+        prefix = f"{self.protocol}://{netloc}/"
+        if name.startswith(prefix):
+            return name
+        return prefix + name
+
 
 class ProtocolConfig(TypedDict):
     netloc_is_anchor: set[str]

@@ -405,6 +405,13 @@ def test_s3_http_url_from_storage_options():
     assert str(p) == "s3+https://example.com/bucket/a"
 
 
+def test_s3_http_url_chained():
+    url = "simplecache::s3+https://example.com/bucket/a"
+    p = UPath(url)
+    assert str(p) == url
+    assert UPath(str(p)) == p
+
+
 def test_s3_http_url_conflicting_endpoint_url():
     with pytest.raises(ValueError, match="conflicts"):
         UPath("s3+https://example.com/bucket/a", endpoint_url="https://other.com")
