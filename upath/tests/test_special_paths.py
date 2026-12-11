@@ -69,7 +69,6 @@ KNOWN_ISSUES = {
         "candidate bug: github uris keep a trailing '/' in .path"
         " and differ from the equivalent joined path"
     ),
-    "github-dot": "candidate bug: GitHubPath.path collapses '.' while str() keeps it",
     "cloud-empty-parts": (
         "candidate bug: .parts drops empty segments on bucket-anchored"
         " filesystems that support empty parts (s3, gcs, az, abfs)"
@@ -309,7 +308,7 @@ def test_dot_segments_are_preserved(protocol):
 
 @pytest.mark.parametrize(
     "protocol",
-    _params(set(ROOTED) - CWD_RELATIVE, {**NOT_ROOTED, "github": "github-dot"}),
+    _params(set(ROOTED) - CWD_RELATIVE, NOT_ROOTED),
 )
 def test_single_dot_is_not_collapsed(protocol):
     p = _kw(protocol, ".")
