@@ -208,7 +208,7 @@ anything onto it raises `UnsupportedOperation`.
     - `sftp`, `smb`, `hdfs`: relative strings given with `protocol=` are not rooted, e.g.
       `UPath("a", protocol="sftp")` is not absolute.
     - `github`, `webdav`: `resolve()` does not fully normalize `..` segments.
-    - `webdav`: URIs keep a leading `/` in `.path`; `github`: URIs keep a trailing `/` in `.path`.
+    - `github`: URIs keep a trailing `/` in `.path`.
     - `zip`, `tar`, `hf`: `.parts` starts with `"/"` although the anchor is `""`.
     - `github`, `webdav`, `hf`, `tar`: joining a segment starting with `"/"` keeps the `"/"`.
     - `s3`, `gcs`, `az`: `.parts` drops empty segments.
