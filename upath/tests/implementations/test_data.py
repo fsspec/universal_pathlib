@@ -81,6 +81,18 @@ class TestUPathDataPath(
         assert self.path.suffixes == []
 
     @overrides_base
+    def test_suffix_of_dotfile(self):
+        # DataPath is not joinable
+        with pytest.raises(UnsupportedOperation):
+            super().test_suffix_of_dotfile()
+
+    @overrides_base
+    def test_with_suffix_of_dotfile(self):
+        # DataPath is not joinable
+        with pytest.raises(UnsupportedOperation):
+            super().test_with_suffix_of_dotfile()
+
+    @overrides_base
     def test_repr_after_with_name(self):
         with pytest.raises(UnsupportedOperation):
             repr(self.path.with_name("data:,ABC"))
