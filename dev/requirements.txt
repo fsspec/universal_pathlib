@@ -11,7 +11,7 @@ webdav4[fsspec]==0.11.0
 # gfrivefs @ git+https://github.com/fsspec/gdrivefs@master broken ...
 morefs[asynclocalfs]==0.2.2
 dvc==3.67.1
-huggingface_hub==2.4.0
+huggingface_hub==2.6.0
 lakefs-spec==0.15.1
 ossfs==2025.5.0
 fsspec-xrootd==0.5.5
