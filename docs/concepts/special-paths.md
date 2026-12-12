@@ -212,4 +212,3 @@ anything onto it raises `UnsupportedOperation`.
     - `zip`, `tar`, `hf`: `.parts` starts with `"/"` although the anchor is `""`.
     - `github`, `webdav`, `hf`, `tar`: joining a segment starting with `"/"` keeps the `"/"`.
     - `s3`, `gcs`, `az`: `.parts` drops empty segments.
-    - `hdfs`: trailing slashes are kept.
