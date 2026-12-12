@@ -87,6 +87,20 @@ class JoinablePathTests:
         path = self.path / "archive.tar.gz"
         assert path.suffix == ".gz"
 
+    def test_suffix_of_dotfile(self):
+        path = self.path / ".bashrc"
+        assert path.suffix == ""
+        assert path.suffixes == []
+        assert path.stem == ".bashrc"
+        path = self.path / ".config.json"
+        assert path.suffix == ".json"
+        assert path.suffixes == [".json"]
+        assert path.stem == ".config"
+
+    def test_with_suffix_of_dotfile(self):
+        path = (self.path / ".env").with_suffix(".bak")
+        assert path.name == ".env.bak"
+
     def test_suffixes(self):
         path = self.path / "no_suffix"
         assert path.suffixes == []

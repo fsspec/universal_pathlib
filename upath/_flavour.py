@@ -442,12 +442,9 @@ class WrappedFileSystemFlavour(UPathParser):  # (pathlib_abc.FlavourBase)
             return os.path.splitext(path)
         else:
             path, sep, name = path.rpartition(self.sep)
-            if "." in name:
-                stem, dot, ext = name.rpartition(".")
-                suffix = dot + ext
-            else:
-                stem = name
-                suffix = ""
+            # like os.path.splitext: leading dots are part of the stem, so
+            # a name such as ".bashrc" has no suffix
+            stem, suffix = posixpath.splitext(name)
             return path + sep + stem, suffix
 
     # === Python3.12 pathlib flavour ==================================

@@ -30,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - upath.registry: return the new implementation after `register_implementation(..., clobber=True)`, also when the protocol was looked up from another thread during the registration (#613)
 - upath._flavour_sources: parse `root://` urls correctly when `fsspec-xrootd` isn't imported, instead of parsing all of them to the root (#561)
 - upath.core: raise `FileNotFoundError` in `iterdir()` and `rmdir()` for missing paths, and `NotADirectoryError` for paths below a file, like pathlib (#621)
+- upath._flavour: treat the leading dot of hidden files like `.bashrc` as part of the stem, so that `suffix` is `""` and `with_suffix()` works for them, like pathlib
 - upath.implementations.cloud: fix infinite recursion in `S3Path.copy` for subclasses of `S3Path` (#570)
 
 ## [0.3.11] - 2026-11-24
