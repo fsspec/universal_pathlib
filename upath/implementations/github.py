@@ -7,6 +7,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
+from typing import Any
 from typing import Self
 
 from upath.core import UnsupportedOperation
@@ -40,12 +41,18 @@ class GitHubPath(UPath):
             **storage_options: Unpack[GitHubStorageOptions],
         ) -> None: ...
 
-    @property
-    def path(self) -> str:
-        pth = super().path
-        if pth == ".":
-            return ""
-        return pth
+    @classmethod
+    def _transform_init_args(
+        cls,
+        args: tuple[JoinablePathLike, ...],
+        protocol: str,
+        storage_options: dict[str, Any],
+    ) -> tuple[tuple[JoinablePathLike, ...], str, dict[str, Any]]:
+        # without arguments, a GitHubPath points at the root of the repository,
+        # while an explicit "." is kept, like on the other filesystems
+        if not args:
+            args = ("",)
+        return super()._transform_init_args(args, protocol, storage_options)
 
     @property
     def parts(self) -> Sequence[str]:
