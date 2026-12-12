@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - upath._flavour_sources: parse `root://` urls correctly when `fsspec-xrootd` isn't imported, instead of parsing all of them to the root (#561)
 - upath.core: raise `FileNotFoundError` in `iterdir()` and `rmdir()` for missing paths, and `NotADirectoryError` for paths below a file, like pathlib (#621)
 - upath.implementations.cloud: fix infinite recursion in `S3Path.copy` for subclasses of `S3Path` (#570)
+- upath.implementations.webdav: don't keep the leading `/` of `webdav+http(s)://` urls in `.path` and `.name`, so that `UPath("webdav+https://host/a")` equals `UPath("webdav+https://host/") / "a"`
 
 ## [0.3.11] - 2026-11-24
 

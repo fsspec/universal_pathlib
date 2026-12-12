@@ -61,10 +61,6 @@ KNOWN_ISSUES = {
     "parts-root-without-anchor": (
         "candidate bug: .parts[0] is '/' although .anchor is '' (zip, tar, hf)"
     ),
-    "webdav-uri-leading-slash": (
-        "candidate bug: webdav uris keep a leading '/' in .path and .name"
-        " and differ from the equivalent joined path"
-    ),
     "github-uri-trailing-slash": (
         "candidate bug: github uris keep a trailing '/' in .path"
         " and differ from the equivalent joined path"
@@ -272,13 +268,9 @@ def test_trailing_slash(protocol):
             protocol,
             pth,
             marks=(
-                [_xfail("webdav-uri-leading-slash")]
-                if protocol == "webdav"
-                else (
-                    [_xfail("github-uri-trailing-slash")]
-                    if protocol == "github" and pth.endswith("/")
-                    else []
-                )
+                [_xfail("github-uri-trailing-slash")]
+                if protocol == "github" and pth.endswith("/")
+                else []
             ),
         )
         for protocol in sorted(FSSPEC)

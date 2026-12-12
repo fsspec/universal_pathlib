@@ -45,7 +45,9 @@ class WebdavPath(UPath):
             args0, *argsN = args
             url = urlsplit(str(args0))
             base = url._replace(scheme=protocol.split("+")[1], path="").geturl()
-            args0 = url._replace(scheme="", netloc="").geturl() or "/"
+            # webdav paths are relative to base_url (root_marker is ""), so the
+            # url's leading "/" is not part of the path
+            args0 = url._replace(scheme="", netloc="").geturl().lstrip("/") or "/"
             storage_options["base_url"] = base
             args = (args0, *argsN)
         if "base_url" not in storage_options:
