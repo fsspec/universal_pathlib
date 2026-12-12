@@ -165,6 +165,7 @@ class WrappedFileSystemFlavour(UPathParser):  # (pathlib_abc.FlavourBase)
             "az",
             "adl",
             "abfs",
+            "abfss",
         },
         "meaningful_trailing_slash": {
             "http",

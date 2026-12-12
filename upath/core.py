@@ -1155,12 +1155,25 @@ class UPath(_UPathMixin, WritablePath, ReadablePath):
                 return ()
             return tuple(rel_str.split(self.parser.sep))
 
-        split = self.parser.split
-        sep = self.parser.sep
+        parser = self.parser
+        sep = parser.sep
+        if (
+            isinstance(parser, WrappedFileSystemFlavour)
+            and parser.supports_empty_parts
+            and not parser.has_meaningful_trailing_slash
+        ):
+            drive, root, tail = parser.splitroot(self._chain.active_path)
+            tail = tail.rstrip(sep)
+            anchor = drive + root
+            if tail:
+                return (anchor, *tail.split(sep))
+            return (anchor,)
+
+        split = parser.split
 
         path = self._chain.active_path
-        drive = self.parser.splitdrive(self._chain.active_path)[0]
-        stripped_path = self.parser.strip_protocol(path)
+        drive = parser.splitdrive(self._chain.active_path)[0]
+        stripped_path = parser.strip_protocol(path)
         if stripped_path:
             _, _, tail = path.partition(stripped_path)
             path = stripped_path + tail
