@@ -71,6 +71,7 @@ if TYPE_CHECKING:
     from upath.implementations.cloud import AzurePath as _AzurePath
     from upath.implementations.cloud import GCSPath as _GCSPath
     from upath.implementations.cloud import HfPath as _HfPath
+    from upath.implementations.cloud import S3HttpPath as _S3HttpPath
     from upath.implementations.cloud import S3Path as _S3Path
     from upath.implementations.data import DataPath as _DataPath
     from upath.implementations.ftp import FTPPath as _FTPPath
@@ -926,6 +927,13 @@ class UPath(_UPathMixin, WritablePath, ReadablePath):
             protocol: Literal["s3", "s3a"],
             **_: Any,
         ) -> _S3Path: ...
+        @overload  # noqa: E301
+        def __new__(
+            cls,
+            *args: JoinablePathLike,
+            protocol: Literal["s3+http", "s3+https"],
+            **_: Any,
+        ) -> _S3HttpPath: ...
         @overload  # noqa: E301
         def __new__(
             cls,
