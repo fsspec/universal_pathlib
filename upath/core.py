@@ -1678,7 +1678,17 @@ class UPath(_UPathMixin, WritablePath, ReadablePath):
                 UserWarning,
                 stacklevel=2,
             )
-        return UPathStatResult.from_info(self.fs.info(self.path))
+        info = self.fs.info(self.path)
+        if self.protocol in ("webhdfs", "webHDFS"):
+            # WebHDFS FileStatus timestamps are integer milliseconds. Do not
+            # change the original fields or mutate a cached fsspec result.
+            info = info.copy()
+            for key, field in (("accessTime", "atime"), ("modificationTime", "mtime")):
+                millis = info.get(key)
+                if isinstance(millis, int) and field not in info:
+                    info[field] = millis / 1000
+                    info.setdefault(f"{field}_ns", millis * 1_000_000)
+        return UPathStatResult.from_info(info)
 
     def lstat(self) -> StatResultType:
         return self.stat(follow_symlinks=False)

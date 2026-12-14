@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - ci: run the tests and typesafety tests in parallel with `pytest-xdist`, and start the http and moto test servers without the reverse DNS lookup that stalls them on macOS (#624)
 
 ### Fixed
+- upath.core: report WebHDFS access and modification times in seconds and nanoseconds instead of treating milliseconds as seconds
 - upath.implementations.data: don't strip trailing slashes from `data:` urls, and parse them the same whether or not fsspec's `DataFileSystem` was imported first
 - upath.registry: return the same fallback class for fsspec protocols without a UPath implementation when it's first looked up from multiple threads at once, so that their paths can be pickled and compared
 - upath.registry: return implementations that are registered after their protocol was looked up, instead of the cached `None` or fallback class (#612)

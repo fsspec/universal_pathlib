@@ -128,3 +128,38 @@ def test_bad_timestamp():
     ):
         s = UPathStatResult([0] * 10, {"ctime": "bad"})
         _ = s.st_ctime
+
+
+@pytest.mark.filterwarnings(
+    "ignore:UPath 'webhdfs' filesystem not explicitly implemented"
+)
+def test_webhdfs_timestamps(monkeypatch):
+    path = upath.UPath("webhdfs://example.test/shard")
+    info = {"accessTime": 1320171722771, "modificationTime": 1320173277227}
+    monkeypatch.setattr(path.fs, "info", lambda path: info)
+
+    result = path.stat()
+    assert result.st_atime == 1320171722.771
+    assert result.st_mtime == 1320173277.227
+    assert result.st_atime_ns == 1320171722771000000
+    assert result.st_mtime_ns == 1320173277227000000
+    assert result.as_info()["modificationTime"] == 1320173277227
+    assert info == {"accessTime": 1320171722771, "modificationTime": 1320173277227}
+
+    info.update({"atime": 12, "mtime_ns": 123})
+    result = path.stat()
+    assert result.st_atime == 12
+    assert result.st_atime_ns == 12_000_000_000
+    assert result.st_mtime_ns == 123
+
+
+def test_non_webhdfs_timestamps(monkeypatch):
+    path = upath.UPath("memory://shard")
+    info = {"accessTime": 12, "modificationTime": 15}
+    monkeypatch.setattr(path.fs, "info", lambda path: info)
+
+    result = path.stat()
+    assert result.st_atime == 12
+    assert result.st_mtime == 15
+    assert result.st_atime_ns == 12_000_000_000
+    assert result.st_mtime_ns == 15_000_000_000
