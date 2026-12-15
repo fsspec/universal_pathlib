@@ -394,7 +394,7 @@ class DropboxDriveFileSystemFlavour(AbstractFileSystemFlavour):
 
 class ExtendedGcsFileSystemFlavour(AbstractFileSystemFlavour):
     __orig_class__ = 'gcsfs.extended_gcsfs.ExtendedGcsFileSystem'
-    __orig_version__ = '2026.10.1'
+    __orig_version__ = '2026.12.0'
     protocol = ('gs', 'gcs')
     root_marker = ''
     sep = '/'
@@ -429,11 +429,13 @@ class ExtendedGcsFileSystemFlavour(AbstractFileSystemFlavour):
         ----------
         path : string
             Input path, like `gcs://mybucket/path/to/file`.
-            Path is of the form: '[gs|gcs://]bucket[/key][?querystring][#fragment]'
+            Everything after the bucket delimiter is an object key, not a URL.
 
-        GCS allows object generation (object version) to be specified in either
-        the URL fragment or the `generation` query parameter. When provided,
-        the fragment will take priority over the `generation` query parameter.
+        With version awareness enabled, ``#123`` or ``?generation=123`` selects
+        a generation. If the last ``#`` is followed by ASCII digits, everything
+        before it is the literal key. Otherwise, a generation query with an
+        ASCII-digit value is accepted. With version awareness disabled, the
+        entire key is literal.
 
         Returns
         -------
@@ -446,22 +448,16 @@ class ExtendedGcsFileSystemFlavour(AbstractFileSystemFlavour):
         key = keypart
         generation = None
         if version_aware:
-            parts = urlsplit(keypart)
-            try:
-                if parts.fragment:
-                    generation = parts.fragment
-                elif parts.query:
-                    parsed = parse_qs(parts.query)
-                    if "generation" in parsed:
-                        generation = parsed["generation"][0]
-                # Sanity check whether this could be a valid generation ID. If
-                # it is not, assume that # or ? characters are supposed to be
-                # part of the object name.
-                if generation is not None:
-                    int(generation)
-                    key = parts.path
-            except ValueError:
-                generation = None
+            fragment_key, separator, fragment = keypart.rpartition("#")
+            if separator and fragment.isascii() and fragment.isdigit():
+                key, generation = fragment_key, fragment
+            else:
+                # Keep supporting query selectors with an empty trailing fragment.
+                query_key, _, query = keypart.removesuffix("#").partition("?")
+                if "#" not in query:
+                    values = parse_qs(query).get("generation", [])
+                    if values and values[0].isascii() and values[0].isdigit():
+                        key, generation = query_key, values[0]
         return (
             bucket,
             key,
@@ -652,7 +648,7 @@ class HadoopFileSystemFlavour(AbstractFileSystemFlavour):
 
 class HfFileSystemFlavour(AbstractFileSystemFlavour):
     __orig_class__ = 'huggingface_hub.hf_file_system.HfFileSystem'
-    __orig_version__ = '2.6.0'
+    __orig_version__ = '2.7.0'
     protocol = ('hf',)
     root_marker = ''
     sep = '/'
