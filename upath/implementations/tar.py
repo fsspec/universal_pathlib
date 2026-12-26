@@ -2,9 +2,7 @@ from __future__ import annotations
 
 import stat
 import warnings
-from collections.abc import Iterator
 from typing import TYPE_CHECKING
-from typing import Self
 
 from upath._stat import UPathStatResult
 from upath.core import UnsupportedOperation
@@ -83,10 +81,3 @@ class TarPath(UPath):
         elif info["type"] == "file":
             info["mode"] = stat.S_IFREG
         return UPathStatResult.from_info(info)
-
-    def iterdir(self) -> Iterator[Self]:
-        it = iter(super().iterdir())
-        p0 = next(it)
-        if p0.name != "":
-            yield p0
-        yield from it
