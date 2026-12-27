@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import stat
 import warnings
+from collections.abc import Callable
 from collections.abc import Iterator
 from typing import TYPE_CHECKING
+from typing import Any
 from typing import Self
 
 from upath._stat import UPathStatResult
@@ -84,9 +86,50 @@ class TarPath(UPath):
             info["mode"] = stat.S_IFREG
         return UPathStatResult.from_info(info)
 
+    def _traversal_root(self) -> Self:
+        # Older fsspec versions expose the members of `tar -cf x.tar .`
+        # under a literal "." directory, which UPath.iterdir skips.
+        root = self
+        while True:
+            path = root.path.rstrip("/")
+            dot = f"{path}/." if path else "."
+            if not self.fs.isdir(dot) or self.fs.info(dot)["name"] != dot:
+                return root
+            if not self.fs.isdir(path):
+                return root
+            children = self.fs.ls(dot)
+            if not children:
+                return root
+            if self.path or set(self.fs.ls(path, detail=False)) - {path, dot}:
+                # A redundant ./folder/ marker can accompany folder/file.
+                # Other mixed paths cannot be combined without risking data loss.
+                for child in children:
+                    name = child["name"]
+                    if (
+                        child["type"] != "directory"
+                        or not (root / name.rsplit("/", 1)[-1]).is_dir()
+                        or self.fs.ls(name)
+                    ):
+                        raise ValueError(f"Cannot safely traverse TAR member {name!r}")
+                return root
+            root = root / "."
+            if root.path.rstrip("/") != dot:
+                raise ValueError(f"Cannot safely traverse TAR member {dot!r}")
+
     def iterdir(self) -> Iterator[Self]:
-        it = iter(super().iterdir())
-        p0 = next(it)
-        if p0.name != "":
-            yield p0
-        yield from it
+        yield from super(TarPath, self._traversal_root()).iterdir()
+
+    def walk(
+        self,
+        top_down: bool = True,
+        on_error: Callable[[Exception], Any] | None = None,
+        follow_symlinks: bool = False,
+    ) -> Iterator[tuple[Self, list[str], list[str]]]:
+        # walk rebuilds paths from child names, so it needs the same root.
+        try:
+            root = self._traversal_root()
+        except OSError as error:
+            if on_error is not None:
+                on_error(error)
+            return
+        yield from super(TarPath, root).walk(top_down, on_error, follow_symlinks)
