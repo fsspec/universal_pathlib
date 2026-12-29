@@ -128,3 +128,17 @@ def test_bad_timestamp():
     ):
         s = UPathStatResult([0] * 10, {"ctime": "bad"})
         _ = s.st_ctime
+
+
+@pytest.mark.parametrize(
+    "length, message",
+    [
+        (os.stat_result.n_sequence_fields - 1, "at least"),
+        (os.stat_result.n_fields + 1, "at most"),
+    ],
+)
+def test_invalid_stat_sequence_length(length, message):
+    from upath._stat import UPathStatResult
+
+    with pytest.raises(TypeError, match=rf"{message} .*\({length}-sequence given\)"):
+        UPathStatResult([0] * length)

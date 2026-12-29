@@ -119,22 +119,17 @@ class UPathStatResult:
         Use `UPathStatResult.from_info(info)` to instantiate from a fsspec info.
         """
         seq = tuple(stat_result_seq)
-        if n := len(seq) < self.n_sequence_fields:
+        length = len(seq)
+        if length < self.n_sequence_fields:
             raise TypeError(
-                f"{self.__name__} takes at least {self.n_fields}-sequence"
-                " ({n}-sequence given)"
+                f"{type(self).__name__} takes at least "
+                f"{self.n_sequence_fields}-sequence"
+                f" ({length}-sequence given)"
             )
-        elif n > self.n_fields:
+        if length > self.n_fields:
             raise TypeError(
-                f"{self.__name__} takes at most {self.n_fields}-sequence"
-                " ({n}-sequence given)"
-            )
-        elif self.n_sequence_fields <= n < self.n_sequence_fields:
-            warnings.warn(
-                "UPathStatResult: The seq provided more than"
-                f" {self.n_sequence_fields} items. Ignoring the extra items...",
-                UserWarning,
-                stacklevel=2,
+                f"{type(self).__name__} takes at most {self.n_fields}-sequence"
+                f" ({length}-sequence given)"
             )
         self._seq = seq[: self.n_sequence_fields]
         self._info = info_dict or {}
