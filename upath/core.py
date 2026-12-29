@@ -2031,6 +2031,10 @@ class UPath(_UPathMixin, WritablePath, ReadablePath):
             if not missing_ok:
                 raise FileNotFoundError(str(self))
             return
+        info = self.fs.info(self.path)
+        # a link to a directory is removed like a file
+        if info["type"] == "directory" and not info.get("islink"):
+            raise IsADirectoryError(str(self))
         self.fs.rm(self.path, recursive=False)
 
     def rmdir(self, recursive: bool = False) -> None:  # fixme: non-standard

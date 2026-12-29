@@ -837,6 +837,24 @@ class WritablePathTests(_CommonWritablePathTests):
         # file doesn't exists, but missing_ok is True
         path.unlink(missing_ok=True)
 
+    def test_unlink_directory(self):
+        path = self.path.joinpath("folder1")
+        # Windows raises PermissionError for local paths, as pathlib does
+        with pytest.raises((IsADirectoryError, PermissionError)):
+            path.unlink()
+        with pytest.raises((IsADirectoryError, PermissionError)):
+            path.unlink(missing_ok=True)
+        assert path.joinpath("file1.txt").exists()
+
+    def test_unlink_empty_directory(self):
+        if not self.SUPPORTS_EMPTY_DIRS:
+            pytest.skip("filesystem has no empty directories")
+        path = self.path.joinpath("empty_dir")
+        path.mkdir()
+        with pytest.raises((IsADirectoryError, PermissionError)):
+            path.unlink()
+        assert path.is_dir()
+
     def test_write_bytes(self, pathlib_base):
         fn = "test_write_bytes.txt"
         s = b"hello_world"
