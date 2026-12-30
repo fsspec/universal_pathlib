@@ -41,8 +41,8 @@ class TestMemoryPath(BaseTests, metaclass=OverrideMeta):
 )
 def test_string_representation(path, expected):
     path = UPath(path)
-     assert str(path) == expected
- 
+    assert str(path) == expected
+
 
 def test_memory_rename_into_existing_dir_warns():
     root = UPath(f"memory:///test_rename_{uuid.uuid4().hex}")
@@ -117,4 +117,3 @@ def test_memory_rename_dir_to_same_dir_does_not_warn():
     finally:
         if root.exists():
             root.rmdir(recursive=True)
-
