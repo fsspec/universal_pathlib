@@ -2089,7 +2089,10 @@ class UPath(_UPathMixin, WritablePath, ReadablePath):
         -------
         This method is non-standard compared to pathlib.Path.rename(),
         as it supports `recursive` and `maxdepth` parameters for
-        directory moves. This will be revisited in future releases.
+        directory moves and moves into an existing directory target
+        instead of following pathlib.Path.rename() semantics. Renaming
+        into an existing directory emits a FutureWarning and will change
+        in a future release.
 
         It's better to use `.move()` or `.move_into()` to avoid
         running into future compatibility issues.
@@ -2157,6 +2160,24 @@ class UPath(_UPathMixin, WritablePath, ReadablePath):
                 stacklevel=2,
             )
             kwargs["maxdepth"] = maxdepth
+        if target_abs != source_abs:
+            try:
+                should_warn = target_abs.is_dir() and source_abs.exists()
+                if should_warn and (
+                    ".." in source_abs.parts or "." in source_abs.parts
+                ):
+                    should_warn = target_abs.resolve() != source_abs.resolve()
+            except OSError:
+                should_warn = False
+            if should_warn:
+                warnings.warn(
+                    f"{type(self).__name__}.rename() into an existing directory is"
+                    " deprecated and will change to match pathlib.Path.rename() in a"
+                    " future universal-pathlib release. Use .move_into() to move into"
+                    " an existing directory.",
+                    FutureWarning,
+                    stacklevel=2,
+                )
         if "recursive" not in kwargs and _accepts_keyword(self.fs.mv, "recursive"):
             # without recursive=True some filesystems (i.e. memory, s3)
             # fail to move directories or silently move nothing at all.
