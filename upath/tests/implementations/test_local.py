@@ -112,3 +112,127 @@ def test_local_is_reserved():
     if sys.version_info >= (3, 13):
         with pytest.warns(DeprecationWarning):
             pth.is_reserved()
+
+
+def test_file_rename_into_existing_dir_warns(tmp_path):
+    root = UPath(tmp_path.resolve().as_uri())
+    src = root / "source.txt"
+    dst = root / "destination"
+    src.write_text("payload")
+    dst.mkdir()
+
+    with pytest.warns(FutureWarning, match="existing directory"):
+        returned = src.rename(dst)
+
+    assert returned == dst
+    assert not src.exists()
+    assert (dst / "source.txt").read_text() == "payload"
+
+
+def test_file_rename_into_existing_dir_str_target_warns(tmp_path):
+    root = UPath(tmp_path.resolve().as_uri())
+    src = root / "source.txt"
+    dst = root / "destination"
+    src.write_text("payload")
+    dst.mkdir()
+
+    with pytest.warns(FutureWarning, match="existing directory"):
+        returned = src.rename(str(dst))
+
+    assert returned == dst
+    assert not src.exists()
+    assert (dst / "source.txt").read_text() == "payload"
+
+
+def test_file_rename_dir_into_existing_dir_warns(tmp_path):
+    root = UPath(tmp_path.resolve().as_uri())
+    src = root / "source_dir"
+    dst = root / "destination"
+    src.mkdir()
+    (src / "a.txt").write_text("a")
+    dst.mkdir()
+
+    with pytest.warns(FutureWarning, match="existing directory"):
+        returned = src.rename(dst)
+
+    assert returned == dst
+    assert not src.exists()
+    assert (dst / "source_dir" / "a.txt").read_text() == "a"
+
+
+def test_file_rename_non_dir_target_does_not_warn(tmp_path):
+    root = UPath(tmp_path.resolve().as_uri())
+    src = root / "source.txt"
+    dst = root / "renamed.txt"
+    src.write_text("payload")
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", FutureWarning)
+        returned = src.rename(dst)
+
+    assert returned == dst
+    assert dst.read_text() == "payload"
+
+
+def test_file_rename_into_existing_file_does_not_warn(tmp_path):
+    root = UPath(tmp_path.resolve().as_uri())
+    src = root / "source.txt"
+    dst = root / "existing.txt"
+    src.write_text("new")
+    dst.write_text("old")
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", FutureWarning)
+        returned = src.rename(dst)
+
+    assert returned == dst
+    assert not src.exists()
+    assert dst.read_text() == "new"
+
+
+def test_file_rename_dir_to_same_dir_does_not_warn(tmp_path, monkeypatch):
+    resolved_tmp = tmp_path.resolve()
+    root = UPath(resolved_tmp.as_uri())
+    target = root / "same_dir"
+    target.mkdir()
+    dotdot_source = root / "same_dir" / ".." / "same_dir"
+    monkeypatch.chdir(resolved_tmp)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", FutureWarning)
+        assert target.rename(target) == target
+        returned = target.rename("same_dir")
+        assert returned.resolve() == target.resolve()
+        returned_dotdot = dotdot_source.rename(target)
+        assert returned_dotdot == target
+
+
+def test_file_rename_missing_source_into_existing_dir_does_not_warn(tmp_path):
+    root = UPath(tmp_path.resolve().as_uri())
+    src = root / "missing.txt"
+    dst = root / "destination"
+    dst.mkdir()
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", FutureWarning)
+        with pytest.raises(FileNotFoundError):
+            src.rename(dst)
+
+
+def test_file_rename_ignores_oserror_during_target_is_dir_check(tmp_path, monkeypatch):
+    root = UPath(tmp_path.resolve().as_uri())
+    src = root / "source.txt"
+    dst = root / "renamed.txt"
+    src.write_text("payload")
+
+    def raise_permission_error(self, *, follow_symlinks=True):
+        raise PermissionError("access denied")
+
+    monkeypatch.setattr(type(dst), "is_dir", raise_permission_error)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", FutureWarning)
+        returned = src.rename(dst)
+
+    assert returned == dst
+    assert dst.read_text() == "payload"
