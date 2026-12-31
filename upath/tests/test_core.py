@@ -622,3 +622,28 @@ def test_rootless_uri_no_warning(pth, protocol):
     with warnings.catch_warnings():
         warnings.simplefilter("error", UserWarning)
         UPath(pth, protocol=protocol)
+
+
+@pytest.mark.usefixtures("clear_fsspec_memory_cache")
+@pytest.mark.parametrize("method", ["copy", "copy_into", "move", "move_into"])
+@pytest.mark.parametrize("protocol", ["", "file", "memory"])
+def test_transfer_to_uri(tmp_path, method, protocol):
+    memory = UPath("memory:///transfer")
+    memory.mkdir()
+    if protocol == "memory":
+        source = memory / "source.txt"
+        dest = UPath(tmp_path, protocol="file")
+    else:
+        source = UPath(tmp_path, protocol=protocol) / "source.txt"
+        dest = memory
+    source.write_bytes(b"data")
+    if method.endswith("_into"):
+        target = dest / source.name
+        result = getattr(source, method)(str(dest))
+    else:
+        target = dest / "new.txt"
+        result = getattr(source, method)(str(target))
+
+    assert result == target
+    assert target.read_bytes() == b"data"
+    assert source.exists() == method.startswith("copy")

@@ -588,8 +588,8 @@ class ProxyUPath:
         return self._from_upath(self.__wrapped__.move(target, **kwargs))
 
     def move_into(self, target_dir: WritablePathLike, **kwargs: Any) -> Self:  # type: ignore[override]  # noqa: E501
-        if not isinstance(target_dir, str):
-            # str target dirs are joined with self, so the protocol can't change
+        # Only strings without a protocol are relative to the source filesystem.
+        if not isinstance(target_dir, str) or get_upath_protocol(target_dir):
             self._check_target_protocol(target_dir)
         return self._from_upath(self.__wrapped__.move_into(target_dir, **kwargs))
 

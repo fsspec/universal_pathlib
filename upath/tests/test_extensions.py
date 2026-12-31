@@ -468,8 +468,8 @@ def test_supported_protocols_cross_filesystem_operations(tmp_path):
     for target_dir_arg in [str(tmp_path), tmp_path, UPath(tmp_path)]:
         with pytest.raises(TypeError, match="incompatible with MyProxyPath"):
             file.copy_into(target_dir_arg)
-    # note: str target dirs are interpreted relative to the source filesystem
-    for target_dir_arg in [tmp_path, UPath(tmp_path)]:
+    # Bare strings are interpreted relative to the source filesystem.
+    for target_dir_arg in [tmp_path, UPath(tmp_path), tmp_path.as_uri()]:
         with pytest.raises(TypeError, match="incompatible with MyProxyPath"):
             file.move_into(target_dir_arg)
     assert not target.exists()

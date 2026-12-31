@@ -292,6 +292,14 @@ class _UPathMixin(metaclass=_UPathMeta):
     def _relative_base(self, value: str | None) -> None:
         raise NotImplementedError
 
+    def _transfer_target(self, target: WritablePathLike) -> WritablePathLike:
+        # Keep bare paths and same-protocol URIs relative to the source filesystem.
+        if isinstance(target, str):
+            protocol = get_upath_protocol(target)
+            if protocol and protocol != self.protocol:
+                return UPath(target)
+        return target
+
     # === upath.UPath PUBLIC ADDITIONAL API ===========================
 
     @property
@@ -1445,7 +1453,8 @@ class UPath(_UPathMixin, WritablePath, ReadablePath):
         name = self.name
         if not name:
             raise ValueError(f"{self!r} has an empty name")
-        elif hasattr(target_dir, "with_segments"):
+        target_dir = self._transfer_target(target_dir)
+        if hasattr(target_dir, "with_segments"):
             target = target_dir.with_segments(target_dir, name)  # type: ignore
         elif isinstance(target_dir, PurePath):
             target = UPath(target_dir, name)
