@@ -1427,7 +1427,7 @@ class UPath(_UPathMixin, WritablePath, ReadablePath):
         Recursively move this file or directory tree to the given destination.
         """
         target = self.copy(target, **kwargs)
-        self.fs.rm(self.path, recursive=self.is_dir())
+        self._remove(recursive=self.is_dir())
         return target
 
     @overload
@@ -2022,6 +2022,9 @@ class UPath(_UPathMixin, WritablePath, ReadablePath):
     def lchmod(self, mode: int) -> None:
         _raise_unsupported(type(self).__name__, "lchmod")
 
+    def _remove(self, *, recursive: bool) -> None:
+        self.fs.rm(self.path, recursive=recursive)
+
     def unlink(self, missing_ok: bool = False) -> None:
         """
         Remove this file or link.
@@ -2031,7 +2034,7 @@ class UPath(_UPathMixin, WritablePath, ReadablePath):
             if not missing_ok:
                 raise FileNotFoundError(str(self))
             return
-        self.fs.rm(self.path, recursive=False)
+        self._remove(recursive=False)
 
     def rmdir(self, recursive: bool = False) -> None:  # fixme: non-standard
         """
@@ -2055,12 +2058,12 @@ class UPath(_UPathMixin, WritablePath, ReadablePath):
                 raise OSError(f"Not recursive and directory not empty: {self}")
             self._rmdir_empty()
         else:
-            self.fs.rm(self.path, recursive=True)
+            self._remove(recursive=True)
 
     def _rmdir_empty(self) -> None:
         # some filesystems refuse to rm a directory without recursive=True,
         # but recursively removing an empty directory only removes itself
-        self.fs.rm(self.path, recursive=True)
+        self._remove(recursive=True)
 
     def rename(  # noqa: C901
         self,
@@ -2157,27 +2160,26 @@ class UPath(_UPathMixin, WritablePath, ReadablePath):
                 stacklevel=2,
             )
             kwargs["maxdepth"] = maxdepth
+        source_abs._rename(target_abs, **kwargs)
+        return target
+
+    def _rename(self, target: UPath, **kwargs: Any) -> None:
         if "recursive" not in kwargs and _accepts_keyword(self.fs.mv, "recursive"):
             # without recursive=True some filesystems (i.e. memory, s3)
             # fail to move directories or silently move nothing at all.
             # Filesystems whose mv() does not accept it (i.e. sftp) do a
             # native rename which already handles directories.
             try:
-                is_dir = self.fs.info(source_abs.path)["type"] == "directory"
+                is_dir = self.fs.info(self.path)["type"] == "directory"
             except FileNotFoundError:
                 is_dir = False
             if is_dir:
                 mv_fs = None if kwargs else _generic_mv_fs(self.fs)
                 if mv_fs is not None:
-                    _move_tree(mv_fs, source_abs.path, target_abs.path)
-                    return target
+                    _move_tree(mv_fs, self.path, target.path)
+                    return
                 kwargs["recursive"] = True
-        self.fs.mv(
-            source_abs.path,
-            target_abs.path,
-            **kwargs,
-        )
-        return target
+        self.fs.mv(self.path, target.path, **kwargs)
 
     def replace(self, target: WritablePathLike) -> Self:
         """
