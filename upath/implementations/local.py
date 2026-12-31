@@ -452,7 +452,8 @@ class LocalPath(_UPathMixin, pathlib.Path):
             name = self.name
             if not name:
                 raise ValueError(f"{self!r} has an empty name")
-            elif hasattr(target_dir, "with_segments"):
+            target_dir = self._transfer_target(target_dir)
+            if hasattr(target_dir, "with_segments"):
                 target = target_dir.with_segments(str(target_dir), name)  # type: ignore
             elif isinstance(target_dir, pathlib.PurePath):
                 target = UPath(target_dir, name)
@@ -468,6 +469,22 @@ class LocalPath(_UPathMixin, pathlib.Path):
         @property
         def info(self) -> PathInfo:
             return _LocalPathInfo(self)
+
+    elif not TYPE_CHECKING:
+        # Keep pathlib's overloads and native local transfer implementations.
+        def copy(self, target: WritablePathLike, **kwargs: Any) -> WritablePath:
+            return super().copy(self._transfer_target(target), **kwargs)
+
+        def copy_into(
+            self, target_dir: WritablePathLike, **kwargs: Any
+        ) -> WritablePath:
+            return super().copy_into(self._transfer_target(target_dir), **kwargs)
+
+        def move(self, target: WritablePathLike) -> WritablePath:
+            return super().move(self._transfer_target(target))
+
+        def move_into(self, target_dir: WritablePathLike) -> WritablePath:
+            return super().move_into(self._transfer_target(target_dir))
 
     if sys.version_info < (3, 13):  # noqa: C901
 
